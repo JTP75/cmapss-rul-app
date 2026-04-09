@@ -38,3 +38,9 @@ From the technical point of view, we will setup a web app to serve ML models lea
 2. Microservice API: This is the actual web-based REST API developed and stood up locally to serve
 3. Postman environment: This is the client application that packs the requests and sends a REST call to the web API.
 4. Swagger Documentation: Document your API using Swagger and deliver the documentation.
+
+# Notes from Evans
+
+- The project needs to have a "real-time" component
+- This just means the user can enter custom windows of testing data
+    - The system can automatically calculate the ground truth RUL
