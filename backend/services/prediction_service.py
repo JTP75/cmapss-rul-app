@@ -1,0 +1,152 @@
+"""
+prediction_service.py -- Orchestrates the predict and simulate flows.
+"""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+from typing import Optional
+
+import numpy as np
+import pandas as pd
+
+from backend.services import model_service, dataset_service
+from backend.database.dao import prediction_dao
+from backend.metrics.scoring import rmse, mape, smape
+from config.ConfigConst import FEATURE_COLUMNS
+
+logger = logging.getLogger(__name__)
+
+
+def predict(
+    conn: sqlite3.Connection,
+    sensor_records: list[dict],
+    model_id: Optional[int] = None,
+) -> dict:
+    """
+    Predict RUL from a list of sensor record dicts.
+
+    Returns:
+        {"predictions": [...], "model_id": int, "model_name": str}
+    """
+    model = model_service.get_model(conn, model_id)
+    model_record = _get_model_record(conn, model_id)
+
+    df = pd.DataFrame(sensor_records)
+    X = _extract_features(df)
+
+    y_pred = model.predict(X)
+
+    results = []
+    for i, record in enumerate(sensor_records):
+        unit = record.get("unit_number", i + 1)
+        pred_val = float(y_pred[i])
+        results.append({"unit_number": unit, "predicted_rul": round(pred_val, 2)})
+
+        # Log each prediction
+        prediction_dao.log_prediction(
+            conn=conn,
+            model_id=model_record["id"],
+            predicted_rul=pred_val,
+            unit_number=unit if isinstance(unit, int) else None,
+            input_summary={"n_cycles": record.get("n_cycles"), "sensor_mean": float(X[i].mean())},
+        )
+
+    return {
+        "predictions": results,
+        "model_id": model_record["id"],
+        "model_name": model_record["name"],
+    }
+
+
+def simulate(
+    conn: sqlite3.Connection,
+    dataset_id: int,
+    unit_numbers: Optional[list[int]],
+    model_id: Optional[int] = None,
+) -> dict:
+    """
+    Simulate predictions using stored test data and compare with ground truth.
+
+    Returns:
+        {"predictions": [...], "metrics": {...}, "model_id": int}
+    """
+    model = model_service.get_model(conn, model_id)
+    model_record = _get_model_record(conn, model_id)
+
+    # Load test sensor data
+    df = dataset_service.get_sensor_data_as_df(conn, dataset_id, unit_numbers, split="test")
+    if df.empty:
+        raise ValueError(f"No test data found for dataset {dataset_id}, units {unit_numbers}.")
+
+    # For each engine, use its last cycle (the truncation point)
+    last_cycles = df.groupby("unit_number").last().reset_index()
+    X = _extract_features(last_cycles)
+    y_pred = model.predict(X)
+
+    # Ground truth RUL
+    units_in_data = last_cycles["unit_number"].tolist()
+    ground_truth = dataset_service.get_rul_ground_truth(conn, dataset_id, units_in_data)
+
+    results = []
+    y_true_list = []
+    y_pred_list = []
+
+    for i, unit in enumerate(units_in_data):
+        pred_val = float(y_pred[i])
+        true_val = ground_truth.get(unit)
+        results.append({
+            "unit_number": unit,
+            "predicted_rul": round(pred_val, 2),
+            "true_rul": true_val,
+        })
+        if true_val is not None:
+            y_true_list.append(float(true_val))
+            y_pred_list.append(pred_val)
+
+        prediction_dao.log_prediction(
+            conn=conn,
+            model_id=model_record["id"],
+            predicted_rul=pred_val,
+            dataset_id=dataset_id,
+            unit_number=unit,
+        )
+
+    metrics = {}
+    if y_true_list:
+        y_true_arr = np.array(y_true_list)
+        y_pred_arr = np.array(y_pred_list)
+        metrics = {
+            "rmse": round(rmse(y_true_arr, y_pred_arr), 4),
+            "mape": round(mape(y_true_arr, y_pred_arr), 4),
+            "smape": round(smape(y_true_arr, y_pred_arr), 4),
+        }
+
+    return {
+        "predictions": results,
+        "metrics": metrics,
+        "model_id": model_record["id"],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _extract_features(df: pd.DataFrame) -> np.ndarray:
+    """Extract the feature columns present in the DataFrame as a numpy array."""
+    available = [c for c in FEATURE_COLUMNS if c in df.columns]
+    return df[available].values.astype(np.float64)
+
+
+def _get_model_record(conn: sqlite3.Connection, model_id: Optional[int]) -> dict:
+    from backend.database.dao import model_dao
+    record = (
+        model_dao.get_model(conn, model_id)
+        if model_id is not None
+        else model_dao.get_active_model(conn)
+    )
+    if record is None:
+        raise ValueError("No model found.")
+    return record
