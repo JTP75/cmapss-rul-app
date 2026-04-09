@@ -8,12 +8,15 @@ import logging
 import sqlite3
 from typing import Optional
 
+import os
+
 import numpy as np
 import pandas as pd
 
 from backend.services import model_service, dataset_service
 from backend.database.dao import prediction_dao
 from backend.metrics.scoring import rmse, mape, smape
+from backend.preprocessing.pipeline import PreprocessingPipeline
 from config.ConfigConst import FEATURE_COLUMNS
 
 logger = logging.getLogger(__name__)
@@ -34,6 +37,7 @@ def predict(
     model_record = _get_model_record(conn, model_id)
 
     df = pd.DataFrame(sensor_records)
+    df = _load_pipeline(model_record).transform(df)
     X = _extract_features(df)
 
     y_pred = model.predict(X)
@@ -82,6 +86,7 @@ def simulate(
 
     # For each engine, use its last cycle (the truncation point)
     last_cycles = df.groupby("unit_number").last().reset_index()
+    last_cycles = _load_pipeline(model_record).transform(last_cycles)
     X = _extract_features(last_cycles)
     y_pred = model.predict(X)
 
@@ -133,6 +138,13 @@ def simulate(
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _load_pipeline(model_record: dict) -> PreprocessingPipeline:
+    """Load the saved inference pipeline for the given model."""
+    artifact_path = model_record.get("artifact_path", "")
+    pipeline_path = os.path.join(os.path.dirname(artifact_path), "pipeline.pkl")
+    return PreprocessingPipeline.load_state(pipeline_path)
+
 
 def _extract_features(df: pd.DataFrame) -> np.ndarray:
     """Extract the feature columns present in the DataFrame as a numpy array."""

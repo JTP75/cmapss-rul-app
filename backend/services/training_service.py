@@ -108,9 +108,13 @@ def _run_training(
         artifact_path = os.path.join(artifact_dir, f"model.{ext}")
         model.save(artifact_path)
 
-        # Save pipeline state alongside the model
+        # Save inference-only pipeline alongside the model (RulLabeler is training-only)
+        inference_pipeline = PreprocessingPipeline([
+            step for step in pipeline.steps
+            if not isinstance(step, RulLabeler)
+        ])
         pipeline_path = os.path.join(artifact_dir, "pipeline.pkl")
-        pipeline.save_state(pipeline_path)
+        inference_pipeline.save_state(pipeline_path)
 
         # Register in DB
         model_id = model_service.register_model(
