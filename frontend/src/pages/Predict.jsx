@@ -4,6 +4,7 @@ import DatasetSelector from '../components/DatasetSelector';
 import ModelSelector from '../components/ModelSelector';
 import HealthChart from '../components/HealthChart';
 import RulGauge from '../components/RulGauge';
+import RulScatter from '../components/RulScatter';
 import SensorDataTable from '../components/SensorDataTable';
 import './Page.css';
 
@@ -128,6 +129,13 @@ export default function Predict() {
                   </div>
                 ))}
               </div>
+
+              {simResult.predictions.some((p) => p.true_rul != null) && (
+                <>
+                  <h2 className="section-title" style={{ marginTop: '1.5rem' }}>Predicted vs True RUL</h2>
+                  <RulScatter predictions={simResult.predictions} />
+                </>
+              )}
 
               {chartData && chartData.length > 0 && (() => {
                 const availableSensors = Object.keys(chartData[0]).filter((k) => k.startsWith('sensor_'));
