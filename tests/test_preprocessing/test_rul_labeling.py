@@ -17,7 +17,7 @@ def simple_df():
 def test_last_cycle_has_rul_zero(simple_df):
     labeler = RulLabeler(clip=125)
     out = labeler.fit_transform(simple_df)
-    last_cycles = out.groupby("unit_number").apply(lambda g: g.sort_values("n_cycles").iloc[-1])
+    last_cycles = out.groupby("unit_number").apply(lambda g: g.sort_values("n_cycles").iloc[-1], include_groups=False)
     assert all(last_cycles["rul"] == 0)
 
 
