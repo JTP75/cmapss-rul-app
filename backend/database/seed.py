@@ -54,7 +54,7 @@ def seed_cmapss_data(conn: sqlite3.Connection) -> None:
                     dataset_id, split,
                     int(row.unit_number), int(row.n_cycles),
                     float(row.op_setting_01), float(row.op_setting_02), float(row.op_setting_03),
-                    *[float(row[f"sensor_{i:02d}"]) for i in range(1, 22)],
+                    *[float(getattr(row, f"sensor_{i:02d}")) for i in range(1, 22)],
                 )
                 for row in df.itertuples(index=False)
             ]
