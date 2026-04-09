@@ -3,8 +3,11 @@ import {
 } from 'recharts';
 
 const SENSOR_COLORS = [
-  '#e94560', '#0f3460', '#533483', '#e94560', '#06d6a0',
-  '#118ab2', '#ffd166', '#ef476f', '#06d6a0', '#073b4c',
+  '#e94560', '#06d6a0', '#118ab2', '#ffd166', '#a855f7',
+  '#f97316', '#38bdf8', '#4ade80', '#fb7185', '#facc15',
+  '#818cf8', '#34d399', '#f472b6', '#60a5fa', '#a3e635',
+  '#fb923c', '#c084fc', '#22d3ee', '#86efac', '#fca5a5',
+  '#93c5fd',
 ];
 
 export default function HealthChart({ sensorData, sensors }) {

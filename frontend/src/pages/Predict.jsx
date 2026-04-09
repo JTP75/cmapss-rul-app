@@ -26,6 +26,9 @@ export default function Predict() {
 
   // Sensor chart state for simulate
   const [chartData, setChartData] = useState(null);
+  const [selectedSensors, setSelectedSensors] = useState(
+    new Set(['sensor_02', 'sensor_04', 'sensor_07', 'sensor_11', 'sensor_12'])
+  );
 
   const runSimulation = async () => {
     if (!simDatasetId) { setSimError('Select a dataset.'); return; }
@@ -43,7 +46,14 @@ export default function Predict() {
         const sRes = await api.get(
           `/datasets/${simDatasetId}/engines/${firstUnit}/sensors?split=test`
         );
-        setChartData(sRes.data.sensor_data || []);
+        const data = sRes.data.sensor_data || [];
+        setChartData(data);
+        // Auto-select defaults that are present in the data
+        if (data.length > 0) {
+          const available = Object.keys(data[0]).filter((k) => k.startsWith('sensor_'));
+          const defaults = ['sensor_02', 'sensor_04', 'sensor_07', 'sensor_11', 'sensor_12'];
+          setSelectedSensors(new Set(defaults.filter((s) => available.includes(s))));
+        }
       }
     } catch (err) {
       setSimError(err.response?.data?.error || 'Simulation failed.');
@@ -119,12 +129,40 @@ export default function Predict() {
                 ))}
               </div>
 
-              {chartData && chartData.length > 0 && (
-                <>
-                  <h2 className="section-title">Sensor Degradation (Engine #{simResult.predictions[0]?.unit_number})</h2>
-                  <HealthChart sensorData={chartData} />
-                </>
-              )}
+              {chartData && chartData.length > 0 && (() => {
+                const availableSensors = Object.keys(chartData[0]).filter((k) => k.startsWith('sensor_'));
+                const toggleSensor = (s) => setSelectedSensors((prev) => {
+                  const next = new Set(prev);
+                  next.has(s) ? next.delete(s) : next.add(s);
+                  return next;
+                });
+                return (
+                  <>
+                    <h2 className="section-title">Sensor Degradation (Engine #{simResult.predictions[0]?.unit_number})</h2>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.75rem' }}>
+                      {availableSensors.map((s) => (
+                        <button
+                          key={s}
+                          onClick={() => toggleSensor(s)}
+                          style={{
+                            padding: '2px 10px',
+                            fontSize: '0.75rem',
+                            borderRadius: 12,
+                            border: '1px solid',
+                            cursor: 'pointer',
+                            background: selectedSensors.has(s) ? '#0f3460' : 'transparent',
+                            borderColor: selectedSensors.has(s) ? '#e94560' : '#3a4a6b',
+                            color: selectedSensors.has(s) ? '#e0e6f0' : '#a0a8b8',
+                          }}
+                        >
+                          {s.replace('sensor_', 's')}
+                        </button>
+                      ))}
+                    </div>
+                    <HealthChart sensorData={chartData} sensors={[...selectedSensors]} />
+                  </>
+                );
+              })()}
             </>
           )}
         </div>
