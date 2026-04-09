@@ -1,0 +1,216 @@
+{
+  "info": {
+    "name": "RUL Prediction API",
+    "description": "Remaining Useful Life prediction API for turbofan engines (CMAPSS dataset). Set base_url to http://localhost:5000 for dev or http://localhost:80 for Docker.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:5000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Datasets",
+      "item": [
+        {
+          "name": "List all datasets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/datasets", "host": ["{{base_url}}"], "path": ["api","v1","datasets"] }
+          }
+        },
+        {
+          "name": "Get dataset FD001",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/datasets/1", "host": ["{{base_url}}"], "path": ["api","v1","datasets","1"] }
+          }
+        },
+        {
+          "name": "Get engines (FD001, train split)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/datasets/1/engines?split=train",
+              "host": ["{{base_url}}"],
+              "path": ["api","v1","datasets","1","engines"],
+              "query": [{ "key": "split", "value": "train" }]
+            }
+          }
+        },
+        {
+          "name": "Get engines (FD001, test split)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/datasets/1/engines?split=test",
+              "host": ["{{base_url}}"],
+              "path": ["api","v1","datasets","1","engines"],
+              "query": [{ "key": "split", "value": "test" }]
+            }
+          }
+        },
+        {
+          "name": "Get sensor data (FD001, engine 1, test)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/datasets/1/engines/1/sensors?split=test",
+              "host": ["{{base_url}}"],
+              "path": ["api","v1","datasets","1","engines","1","sensors"],
+              "query": [{ "key": "split", "value": "test" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Models",
+      "item": [
+        {
+          "name": "List all models",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/models", "host": ["{{base_url}}"], "path": ["api","v1","models"] }
+          }
+        },
+        {
+          "name": "Get model by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/models/1", "host": ["{{base_url}}"], "path": ["api","v1","models","1"] }
+          }
+        },
+        {
+          "name": "Activate model",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/models/1/activate", "host": ["{{base_url}}"], "path": ["api","v1","models","1","activate"] }
+          }
+        },
+        {
+          "name": "Delete model",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/models/1", "host": ["{{base_url}}"], "path": ["api","v1","models","1"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Training",
+      "item": [
+        {
+          "name": "Train naive forecaster (FD001)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"model_type\": \"naive\",\n  \"model_name\": \"baseline_v1\",\n  \"dataset_ids\": [1]\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/v1/train", "host": ["{{base_url}}"], "path": ["api","v1","train"] }
+          }
+        },
+        {
+          "name": "Train random forest (all datasets)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"model_type\": \"random_forest\",\n  \"model_name\": \"rf_all_v1\",\n  \"dataset_ids\": [1, 2, 3, 4],\n  \"hyperparams\": {\"n_estimators\": 100}\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/v1/train", "host": ["{{base_url}}"], "path": ["api","v1","train"] }
+          }
+        },
+        {
+          "name": "Train SVR (FD001 specific engines)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"model_type\": \"svr\",\n  \"model_name\": \"svr_fd001_subset\",\n  \"dataset_ids\": [1],\n  \"unit_numbers\": [1, 2, 3, 4, 5]\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/v1/train", "host": ["{{base_url}}"], "path": ["api","v1","train"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Jobs",
+      "item": [
+        {
+          "name": "List all jobs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/jobs", "host": ["{{base_url}}"], "path": ["api","v1","jobs"] }
+          }
+        },
+        {
+          "name": "Get job by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/v1/jobs/1", "host": ["{{base_url}}"], "path": ["api","v1","jobs","1"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Predictions",
+      "item": [
+        {
+          "name": "Predict from sensor data",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sensor_data\": [\n    {\n      \"unit_number\": 1,\n      \"n_cycles\": 150,\n      \"op_setting_01\": -0.0007,\n      \"op_setting_02\": -0.0004,\n      \"op_setting_03\": 100.0,\n      \"sensor_01\": 518.67,\n      \"sensor_02\": 641.82,\n      \"sensor_03\": 1589.70,\n      \"sensor_04\": 1400.60,\n      \"sensor_05\": 14.62,\n      \"sensor_06\": 21.61,\n      \"sensor_07\": 554.36,\n      \"sensor_08\": 2388.06,\n      \"sensor_09\": 9046.19,\n      \"sensor_10\": 1.30,\n      \"sensor_11\": 47.47,\n      \"sensor_12\": 521.66,\n      \"sensor_13\": 2388.02,\n      \"sensor_14\": 8138.62,\n      \"sensor_15\": 8.4195,\n      \"sensor_16\": 0.03,\n      \"sensor_17\": 392.0,\n      \"sensor_18\": 2388.0,\n      \"sensor_19\": 100.0,\n      \"sensor_20\": 38.86,\n      \"sensor_21\": 23.419\n    }\n  ]\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/v1/predict", "host": ["{{base_url}}"], "path": ["api","v1","predict"] }
+          }
+        },
+        {
+          "name": "Simulate (FD001, engines 1 and 5)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dataset_id\": 1,\n  \"unit_numbers\": [1, 5, 10]\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/v1/predict/simulate", "host": ["{{base_url}}"], "path": ["api","v1","predict","simulate"] }
+          }
+        },
+        {
+          "name": "Simulate all engines (FD001)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dataset_id\": 1\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/v1/predict/simulate", "host": ["{{base_url}}"], "path": ["api","v1","predict","simulate"] }
+          }
+        }
+      ]
+    }
+  ]
+}
