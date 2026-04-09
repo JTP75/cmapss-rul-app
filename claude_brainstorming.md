@@ -1,0 +1,5 @@
+# Brainstorming Session 4/9/2026
+
+1. for starters, read the proejct description md file and absorb the image of the architecture diagram
+
+2. i want a full system scaffold, but i want to spend some time deciding how to lay it out. right now, i want allconfig values to be handled by a config/config.props file with a loader + config_const python files. models shouldbe substitutable. the structure of the prod system can assume the models are trained; training can be handled in aseparate application. we will also want a user-facing simulation feature (so they dont need to have or emulate aturbofan jet engine). this user-facing simulation engine must allow the user to select testing data sets. that said,the backend of this project need to operate in real time; it needs some kind of mechanism for a data feed. i alsowant a nice looking frontend with some cool visual graphics. that should be enough info: ask me 10 questions andchallenge 2 of my ideas/assumptions based on this and the project description.
