@@ -9,7 +9,7 @@ background threads), use get_db_standalone() and close it manually.
 import sqlite3
 import os
 import logging
-from config.ConfigConst import DB_PATH
+from config.ConfigConst import DB_PATH as _DEFAULT_DB_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -25,9 +25,10 @@ def _make_connection(path: str) -> sqlite3.Connection:
 
 def get_db() -> sqlite3.Connection:
     """Return a request-scoped SQLite connection. Must be called inside a Flask app context."""
-    from flask import g
+    from flask import g, current_app
     if "db" not in g:
-        g.db = _make_connection(DB_PATH)
+        db_path = current_app.config.get("DATABASE", _DEFAULT_DB_PATH)
+        g.db = _make_connection(db_path)
     return g.db
 
 
@@ -39,7 +40,7 @@ def close_db(e=None) -> None:
         db.close()
 
 
-def get_db_standalone(path: str = DB_PATH) -> sqlite3.Connection:
+def get_db_standalone(path: str = _DEFAULT_DB_PATH) -> sqlite3.Connection:
     """Return a new SQLite connection for use outside a Flask request context."""
     return _make_connection(path)
 
