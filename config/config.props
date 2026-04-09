@@ -1,0 +1,28 @@
+#
+# RUL Prediction System Configuration
+#
+
+[Database]
+# Path to the SQLite database file (relative to project root)
+dbPath           = ./data/app.db
+
+[Model]
+# Default model version to use when none is specified
+defaultVersion   = 1
+# Directory where trained model artifacts (*.pkl, *.pt) are stored
+artifactDir      = ./model_artifacts
+# Piecewise-linear RUL clip: cycles beyond this value are treated as equal
+rulClip          = 125
+
+[Preprocessing]
+# Sensors with variance below this threshold are dropped during feature selection
+lowVarThreshold  = 0.01
+
+[Data]
+# Path to the CMAPSS dataset directory (kagglehub cache location)
+cmapssPath       = ~/.cache/kagglehub/datasets/palbha/cmapss-jet-engine-simulated-data/versions/1
+
+[Server]
+host             = 0.0.0.0
+port             = 5000
+debug            = True

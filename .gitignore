@@ -42,11 +42,21 @@ Thumbs.db
 *.pt
 *.pth
 saved_models/
+model_artifacts/*
+!model_artifacts/.gitkeep
 
 # Data
 *.csv
 *.zip
-data/
+*.txt
+!requirements.txt
+data/*
+!data/.gitkeep
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
 
 # Logs
 *.log

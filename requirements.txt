@@ -1,0 +1,9 @@
+flask==3.1.0
+flasgger==0.9.7.1
+scikit-learn==1.6.1
+torch==2.6.0
+pandas==2.2.3
+numpy==2.2.4
+joblib==1.4.2
+uwsgi==2.0.28
+pytest==8.3.5
