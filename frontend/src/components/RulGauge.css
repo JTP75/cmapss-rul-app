@@ -1,0 +1,42 @@
+.rul-gauge {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.5rem 2rem;
+  border-radius: 12px;
+  border: 2px solid;
+  min-width: 140px;
+  transition: all 0.3s ease;
+}
+
+.rul-gauge--good  { background: rgba(34,197,94,0.1);  border-color: #22c55e; }
+.rul-gauge--warn  { background: rgba(234,179,8,0.1);  border-color: #eab308; }
+.rul-gauge--danger{ background: rgba(239,68,68,0.1);  border-color: #ef4444; }
+
+.rul-gauge-value {
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.rul-gauge--good  .rul-gauge-value { color: #22c55e; }
+.rul-gauge--warn  .rul-gauge-value { color: #eab308; }
+.rul-gauge--danger .rul-gauge-value { color: #ef4444; }
+
+.rul-gauge-label {
+  font-size: 0.75rem;
+  color: #a0a8b8;
+  margin-top: 0.25rem;
+}
+
+.rul-gauge-status {
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-top: 0.5rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.rul-gauge--good  .rul-gauge-status { color: #22c55e; }
+.rul-gauge--warn  .rul-gauge-status { color: #eab308; }
+.rul-gauge--danger .rul-gauge-status { color: #ef4444; }

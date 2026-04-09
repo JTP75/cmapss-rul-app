@@ -1,0 +1,63 @@
+.sensor-table-wrapper {
+  margin-top: 1rem;
+}
+
+.sensor-table-scroll {
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 1px solid #1e3a5f;
+}
+
+.sensor-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  font-family: monospace;
+  white-space: nowrap;
+}
+
+.sensor-table th {
+  background: #0d1b2a;
+  color: #a0a8b8;
+  padding: 0.4rem 0.6rem;
+  text-align: right;
+  border-bottom: 1px solid #1e3a5f;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.sensor-table th:first-child { text-align: left; }
+
+.sensor-table td {
+  padding: 0.35rem 0.6rem;
+  text-align: right;
+  color: #c8d3e0;
+  border-bottom: 1px solid #0f1e30;
+}
+
+.sensor-table td:first-child { text-align: left; color: #e0e6f0; }
+
+.sensor-table tbody tr:hover { background: rgba(59,130,246,0.05); }
+
+.sensor-table-pagination {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+  color: #a0a8b8;
+}
+
+.sensor-table-pagination button {
+  background: #0d1b2a;
+  border: 1px solid #1e3a5f;
+  color: #e0e6f0;
+  padding: 0.25rem 0.75rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.sensor-table-pagination button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

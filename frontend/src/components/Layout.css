@@ -1,0 +1,12 @@
+.layout {
+  min-height: 100vh;
+  background: #16213e;
+  color: #e0e6f0;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
+
+.layout-content {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem;
+}

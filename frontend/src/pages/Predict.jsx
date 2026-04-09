@@ -1,0 +1,175 @@
+import { useState } from 'react';
+import api from '../api/client';
+import DatasetSelector from '../components/DatasetSelector';
+import ModelSelector from '../components/ModelSelector';
+import HealthChart from '../components/HealthChart';
+import RulGauge from '../components/RulGauge';
+import SensorDataTable from '../components/SensorDataTable';
+import './Page.css';
+
+export default function Predict() {
+  const [tab, setTab] = useState('simulate');
+
+  // Simulate state
+  const [simDatasetId, setSimDatasetId] = useState(null);
+  const [simUnits, setSimUnits] = useState([]);
+  const [simModelId, setSimModelId] = useState(null);
+  const [simResult, setSimResult] = useState(null);
+  const [simLoading, setSimLoading] = useState(false);
+  const [simError, setSimError] = useState('');
+
+  // Custom input state
+  const [rawInput, setRawInput] = useState('');
+  const [customModelId, setCustomModelId] = useState(null);
+  const [customResult, setCustomResult] = useState(null);
+  const [customError, setCustomError] = useState('');
+
+  // Sensor chart state for simulate
+  const [chartData, setChartData] = useState(null);
+
+  const runSimulation = async () => {
+    if (!simDatasetId) { setSimError('Select a dataset.'); return; }
+    setSimLoading(true); setSimError(''); setSimResult(null); setChartData(null);
+    try {
+      const body = { dataset_id: simDatasetId };
+      if (simUnits.length > 0) body.unit_numbers = simUnits;
+      if (simModelId) body.model_id = simModelId;
+      const res = await api.post('/predict/simulate', body);
+      setSimResult(res.data);
+
+      // Load sensor data for first unit to display in chart
+      const firstUnit = res.data.predictions[0]?.unit_number;
+      if (firstUnit) {
+        const sRes = await api.get(
+          `/datasets/${simDatasetId}/engines/${firstUnit}/sensors?split=test`
+        );
+        setChartData(sRes.data.sensor_data || []);
+      }
+    } catch (err) {
+      setSimError(err.response?.data?.error || 'Simulation failed.');
+    } finally {
+      setSimLoading(false);
+    }
+  };
+
+  const runCustom = async () => {
+    setCustomError(''); setCustomResult(null);
+    let parsed;
+    try { parsed = JSON.parse(rawInput); } catch {
+      setCustomError('Invalid JSON. Provide a JSON object with a "sensor_data" array.');
+      return;
+    }
+    try {
+      const body = { sensor_data: Array.isArray(parsed) ? parsed : parsed.sensor_data };
+      if (customModelId) body.model_id = customModelId;
+      const res = await api.post('/predict', body);
+      setCustomResult(res.data);
+    } catch (err) {
+      setCustomError(err.response?.data?.error || err.response?.data?.errors?.join(', ') || 'Prediction failed.');
+    }
+  };
+
+  return (
+    <div className="page">
+      <h1 className="page-title">Predict RUL</h1>
+
+      <div className="tabs">
+        <button className={`tab ${tab === 'simulate' ? 'active' : ''}`} onClick={() => setTab('simulate')}>Simulate</button>
+        <button className={`tab ${tab === 'custom' ? 'active' : ''}`} onClick={() => setTab('custom')}>Custom Input</button>
+      </div>
+
+      {tab === 'simulate' && (
+        <div>
+          <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
+            <DatasetSelector
+              onDatasetChange={setSimDatasetId}
+              onEngineChange={setSimUnits}
+              split="test"
+            />
+            <ModelSelector value={simModelId} onChange={setSimModelId} label="Model (optional)" />
+          </div>
+
+          <button className="btn btn-primary" onClick={runSimulation} disabled={simLoading || !simDatasetId}>
+            {simLoading ? 'Running...' : 'Run Simulation'}
+          </button>
+
+          {simError && <p className="error-msg">{simError}</p>}
+
+          {simResult && (
+            <>
+              {simResult.metrics && Object.keys(simResult.metrics).length > 0 && (
+                <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '1.5rem' }}>
+                  {Object.entries(simResult.metrics).map(([k, v]) => (
+                    <div key={k} className="stat-card" style={{ minWidth: 100 }}>
+                      <div className="stat-value" style={{ fontSize: '1.4rem' }}>{v}</div>
+                      <div className="stat-label">{k.toUpperCase()}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <h2 className="section-title" style={{ marginTop: '1.5rem' }}>Predictions</h2>
+              <div className="results-grid">
+                {simResult.predictions.map((p) => (
+                  <div key={p.unit_number} className="result-card">
+                    <div className="result-unit">Engine #{p.unit_number}</div>
+                    <div className="result-rul">{p.predicted_rul}</div>
+                    {p.true_rul != null && <div className="result-true">True: {p.true_rul}</div>}
+                  </div>
+                ))}
+              </div>
+
+              {chartData && chartData.length > 0 && (
+                <>
+                  <h2 className="section-title">Sensor Degradation (Engine #{simResult.predictions[0]?.unit_number})</h2>
+                  <HealthChart sensorData={chartData} />
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === 'custom' && (
+        <div>
+          <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+            <ModelSelector value={customModelId} onChange={setCustomModelId} label="Model (optional)" />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Sensor Data (JSON)</label>
+            <textarea
+              className="form-textarea"
+              style={{ maxWidth: '100%', minHeight: 180 }}
+              value={rawInput}
+              onChange={(e) => setRawInput(e.target.value)}
+              placeholder={'[{"unit_number":1,"n_cycles":150,"op_setting_01":0.0,"sensor_01":518.67,...}]'}
+            />
+          </div>
+
+          <button className="btn btn-primary" onClick={runCustom} disabled={!rawInput.trim()}>
+            Predict
+          </button>
+
+          {customError && <p className="error-msg">{customError}</p>}
+
+          {customResult && (
+            <>
+              <h2 className="section-title" style={{ marginTop: '1.5rem' }}>Results</h2>
+              <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                {customResult.predictions.map((p) => (
+                  <div key={p.unit_number}>
+                    <p style={{ color: '#a0a8b8', fontSize: '0.8rem', marginBottom: '0.5rem' }}>
+                      Engine #{p.unit_number}
+                    </p>
+                    <RulGauge rul={p.predicted_rul} />
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
