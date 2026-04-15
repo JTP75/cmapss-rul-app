@@ -45,22 +45,31 @@ class PyTorchModelWrapper(ModelWrapper):
     # ModelWrapper interface
     # ------------------------------------------------------------------
 
-    def train(self, X: np.ndarray, y: np.ndarray) -> dict[str, float]:
+    def train(self, X: np.ndarray, y: np.ndarray, progress_callback=None) -> dict[str, float]:
         import torch
         import torch.nn as nn
         import torch.optim as optim
+        from backend.metrics.scoring import rmse as compute_rmse
 
-        self._model = self._model_class(**self._model_kwargs)
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self._model = self._model_class(**self._model_kwargs).to(device)
         optimizer = optim.Adam(self._model.parameters(), lr=self._lr)
         criterion = nn.MSELoss()
 
-        X_t = torch.tensor(X, dtype=torch.float32)
-        y_t = torch.tensor(y, dtype=torch.float32).unsqueeze(1)
+        X_t = torch.tensor(X, dtype=torch.float32).to(device)
+        y_t = torch.tensor(y, dtype=torch.float32).unsqueeze(1).to(device)
         n = len(X_t)
+        log_every = max(1, self._epochs // 20)
+
+        logger.info(
+            "[%s] training start — samples: %d, features: %d, epochs: %d, batch_size: %d, lr: %g, device: %s",
+            self.model_type, n, X.shape[1], self._epochs, self._batch_size, self._lr,
+            torch.cuda.get_device_name(0) if device.type == "cuda" else "cpu",
+        )
 
         self._model.train()
         for epoch in range(self._epochs):
-            perm = torch.randperm(n)
+            perm = torch.randperm(n, device=device)
             epoch_loss = 0.0
             steps = 0
             for i in range(0, n, self._batch_size):
@@ -72,20 +81,38 @@ class PyTorchModelWrapper(ModelWrapper):
                 optimizer.step()
                 epoch_loss += loss.item()
                 steps += 1
-            if (epoch + 1) % 10 == 0:
-                logger.debug("Epoch %d/%d - avg loss: %.4f", epoch + 1, self._epochs, epoch_loss / steps)
+
+            if (epoch + 1) % log_every == 0:
+                self._model.eval()
+                with torch.no_grad():
+                    y_pred_t = self._model(X_t).squeeze(1).cpu().numpy()
+                train_rmse = compute_rmse(y, np.clip(y_pred_t, 0, None))
+                self._model.train()
+                avg_loss = epoch_loss / steps
+                logger.info(
+                    "[%s] epoch %d/%d — loss: %.4f, rmse: %.2f",
+                    self.model_type, epoch + 1, self._epochs, avg_loss, train_rmse,
+                )
+                if progress_callback:
+                    progress_callback(epoch + 1, avg_loss, train_rmse)
 
         y_pred = self.predict(X)
-        return self._compute_metrics(y, y_pred)
+        metrics = self._compute_metrics(y, y_pred)
+        logger.info(
+            "[%s] training done — rmse: %.2f, mape: %.4f, smape: %.4f",
+            self.model_type, metrics["rmse"], metrics["mape"], metrics["smape"],
+        )
+        return metrics
 
     def predict(self, X: np.ndarray) -> np.ndarray:
         import torch
         if self._model is None:
             raise RuntimeError("PyTorchModelWrapper must be trained before predict() is called.")
+        device = next(self._model.parameters()).device
         self._model.eval()
         with torch.no_grad():
-            X_t = torch.tensor(X, dtype=torch.float32)
-            output = self._model(X_t).squeeze(1).numpy()
+            X_t = torch.tensor(X, dtype=torch.float32).to(device)
+            output = self._model(X_t).squeeze(1).cpu().numpy()
         return np.clip(output, 0, None)
 
     def evaluate(self, X: np.ndarray, y: np.ndarray) -> dict[str, float]:

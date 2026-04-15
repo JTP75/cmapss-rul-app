@@ -5,6 +5,7 @@ from flask import jsonify
 from backend.api.v1 import v1_bp
 from backend.database.connection import get_db
 from backend.database.dao import job_dao
+from backend.services import training_metrics
 
 
 @v1_bp.route("/jobs", methods=["GET"])
@@ -45,3 +46,8 @@ def get_job(job_id):
     if job is None:
         return jsonify({"error": f"Job {job_id} not found."}), 404
     return jsonify(job), 200
+
+
+@v1_bp.route("/jobs/<int:job_id>/metrics", methods=["GET"])
+def get_job_metrics(job_id):
+    return jsonify({"job_id": job_id, "points": training_metrics.get(job_id)}), 200

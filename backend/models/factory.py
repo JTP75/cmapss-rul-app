@@ -21,12 +21,14 @@ from typing import Callable, Any
 
 from backend.models.base import ModelWrapper
 from backend.models.pytorch_wrapper import PyTorchModelWrapper
-from backend.models.simple_lstm import LSTMRegressor
 
 logger = logging.getLogger(__name__)
 
 # Registry: model_type string -> factory callable(**kwargs) -> ModelWrapper
 _registry: dict[str, Callable[..., ModelWrapper]] = {}
+
+# Hyperparam schema registry: model_type string -> list of param descriptors
+_hyperparam_registry: dict[str, list] = {}
 
 
 class ModelFactory:
@@ -73,6 +75,21 @@ class ModelFactory:
     def registered_types(cls) -> list[str]:
         return sorted(_registry.keys())
 
+    @classmethod
+    def register_hyperparams(cls, model_type: str, schema: list) -> None:
+        """Register the hyperparam schema for a model type."""
+        _hyperparam_registry[model_type] = schema
+
+    @classmethod
+    def hyperparam_schema(cls, model_type: str) -> list:
+        """Return the hyperparam schema for a model type (empty list if none defined)."""
+        return _hyperparam_registry.get(model_type, [])
+
+    @classmethod
+    def all_hyperparam_schemas(cls) -> dict[str, list]:
+        """Return {model_type: schema} for all registered types."""
+        return {t: _hyperparam_registry.get(t, []) for t in sorted(_registry.keys())}
+
 
 # ---------------------------------------------------------------------------
 # Built-in registrations
@@ -81,6 +98,7 @@ class ModelFactory:
 def _register_defaults() -> None:
     from backend.models.naive_forecaster import NaiveForecaster
     from backend.models.sklearn_wrapper import SklearnModelWrapper
+    from backend.models.simple_lstm import LSTMRegressor, HYPERPARAMS as LSTM_HYPERPARAMS
     from sklearn.linear_model import LinearRegression
     from sklearn.svm import SVR
     from sklearn.ensemble import RandomForestRegressor
@@ -124,6 +142,18 @@ def _register_defaults() -> None:
             **kw,
         )
     )
+
+    # Hyperparam schemas
+    ModelFactory.register_hyperparams("svr", [
+        {"key": "kernel",  "type": "enum",  "label": "Kernel",   "default": "rbf", "options": ["rbf", "linear", "poly"]},
+        {"key": "C",       "type": "float", "label": "C",        "default": 10,    "min": 0.01, "max": 1000},
+        {"key": "epsilon", "type": "float", "label": "Epsilon",  "default": 10,    "min": 0.01, "max": 100},
+    ])
+    ModelFactory.register_hyperparams("random_forest", [
+        {"key": "n_estimators", "type": "int", "label": "Trees",      "default": 100, "min": 10, "max": 1000},
+        {"key": "max_depth",    "type": "int", "label": "Max depth",  "default": None, "min": 1, "max": 50, "nullable": True},
+    ])
+    ModelFactory.register_hyperparams("simple_lstm", LSTM_HYPERPARAMS)
 
 
 _register_defaults()

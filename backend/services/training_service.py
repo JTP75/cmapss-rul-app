@@ -24,7 +24,7 @@ from backend.preprocessing.feature_selection import LowVarianceFilter
 from backend.preprocessing.normalization import ZScoreNormalizer
 from backend.database.dao import job_dao
 from backend.database.connection import get_db_standalone
-from backend.services import model_service
+from backend.services import model_service, training_metrics
 from config.ConfigConst import MODEL_ARTIFACT_DIR, FEATURE_COLUMNS
 
 logger = logging.getLogger(__name__)
@@ -96,8 +96,13 @@ def _run_training(
         logger.info("Job %d: training %s on %d samples, %d features.", job_id, model_type, len(X), X.shape[1])
 
         # Train the model
+        training_metrics.clear(job_id)
         model = ModelFactory.create(model_type, **hyperparams)
-        metrics = model.train(X, y)
+
+        def on_progress(epoch, loss, rmse):
+            training_metrics.append(job_id, epoch, loss, rmse)
+
+        metrics = model.train(X, y, progress_callback=on_progress)
 
         logger.info("Job %d: training complete. Metrics: %s", job_id, metrics)
 

@@ -7,12 +7,16 @@ it on construction. Serialization uses joblib for efficient .pkl files.
 
 from __future__ import annotations
 
+import logging
 import os
+import time
 from typing import Any, Type
 import numpy as np
 import joblib
 
 from backend.models.base import ModelWrapper
+
+logger = logging.getLogger(__name__)
 
 
 class SklearnModelWrapper(ModelWrapper):
@@ -40,9 +44,20 @@ class SklearnModelWrapper(ModelWrapper):
     # ------------------------------------------------------------------
 
     def train(self, X: np.ndarray, y: np.ndarray) -> dict[str, float]:
+        logger.info(
+            "[%s] training start — samples: %d, features: %d, params: %s",
+            self.model_type, len(X), X.shape[1], self._estimator_kwargs,
+        )
+        t0 = time.monotonic()
         self._estimator.fit(X, y)
+        elapsed = time.monotonic() - t0
         y_pred = self.predict(X)
-        return self._compute_metrics(y, y_pred)
+        metrics = self._compute_metrics(y, y_pred)
+        logger.info(
+            "[%s] training done (%.1fs) — rmse: %.2f, mape: %.4f, smape: %.4f",
+            self.model_type, elapsed, metrics["rmse"], metrics["mape"], metrics["smape"],
+        )
+        return metrics
 
     def predict(self, X: np.ndarray) -> np.ndarray:
         return np.clip(self._estimator.predict(X), 0, None)

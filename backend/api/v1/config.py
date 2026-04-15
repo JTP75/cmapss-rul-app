@@ -15,4 +15,5 @@ def get_config():
         "phmA2": PHM_A2,
         "scatterTrailDepth": SCATTER_TRAIL_DEPTH,
         "modelTypes": ModelFactory.registered_types(),
+        "hyperparamSchemas": ModelFactory.all_hyperparam_schemas(),
     }), 200

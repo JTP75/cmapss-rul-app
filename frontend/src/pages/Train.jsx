@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../api/client';
 import JobStatus from '../components/JobStatus';
+import TrainingChart from '../components/TrainingChart';
 import './Page.css';
 
 const DATASETS = [
@@ -10,12 +11,75 @@ const DATASETS = [
   { id: 4, name: 'FD004' },
 ];
 
+function buildDefaults(schema) {
+  const defaults = {};
+  for (const p of schema) {
+    if (p.default !== null && p.default !== undefined) {
+      defaults[p.key] = p.default;
+    }
+  }
+  return defaults;
+}
+
+function HyperparamField({ param, value, onChange }) {
+  const handleChange = (raw) => {
+    if (param.type === 'int') {
+      const v = parseInt(raw, 10);
+      onChange(param.key, isNaN(v) ? '' : v);
+    } else if (param.type === 'float') {
+      onChange(param.key, raw === '' ? '' : raw);
+    } else {
+      onChange(param.key, raw);
+    }
+  };
+
+  if (param.type === 'enum') {
+    return (
+      <div className="form-group">
+        <label className="form-label">{param.label}</label>
+        <select
+          className="form-select"
+          value={value ?? param.default}
+          onChange={(e) => onChange(param.key, e.target.value)}
+        >
+          {param.options.map((o) => <option key={o} value={o}>{o}</option>)}
+        </select>
+      </div>
+    );
+  }
+
+  const step = param.type === 'float' ? 'any' : 1;
+
+  return (
+    <div className="form-group">
+      <label className="form-label">
+        {param.label}
+        <span style={{ color: '#4a5568', fontWeight: 400, marginLeft: '0.4rem' }}>
+          ({param.min} – {param.max})
+        </span>
+      </label>
+      <input
+        className="form-input"
+        type="number"
+        step={step}
+        min={param.min}
+        max={param.max}
+        value={value ?? param.default ?? ''}
+        onChange={(e) => handleChange(e.target.value)}
+      />
+    </div>
+  );
+}
+
 export default function Train() {
   const [modelTypes, setModelTypes] = useState([]);
+  const [schemas, setSchemas] = useState({});
   const [modelType, setModelType] = useState('random_forest');
+  const [hyperparams, setHyperparams] = useState({});
   const [modelName, setModelName] = useState('');
   const [selectedDatasets, setSelectedDatasets] = useState([1, 2, 3, 4]);
   const [jobId, setJobId] = useState(null);
+  const [jobActive, setJobActive] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [jobDone, setJobDone] = useState(null);
@@ -23,10 +87,23 @@ export default function Train() {
   useEffect(() => {
     api.get('/config').then((r) => {
       const types = r.data.modelTypes ?? [];
+      const allSchemas = r.data.hyperparamSchemas ?? {};
       setModelTypes(types);
-      if (!types.includes(modelType)) setModelType(types[0] ?? '');
+      setSchemas(allSchemas);
+      const initial = types.includes('random_forest') ? 'random_forest' : (types[0] ?? '');
+      setModelType(initial);
+      setHyperparams(buildDefaults(allSchemas[initial] ?? []));
     });
   }, []);
+
+  const handleModelTypeChange = (t) => {
+    setModelType(t);
+    setHyperparams(buildDefaults(schemas[t] ?? []));
+  };
+
+  const handleParamChange = (key, val) => {
+    setHyperparams((prev) => ({ ...prev, [key]: val }));
+  };
 
   const toggleDataset = (id) => {
     setSelectedDatasets((prev) =>
@@ -34,17 +111,31 @@ export default function Train() {
     );
   };
 
+  const coerceParams = (schema, values) => {
+    const out = {};
+    for (const p of schema) {
+      const v = values[p.key];
+      if (v === '' || v === null || v === undefined) continue;
+      out[p.key] = p.type === 'float' ? parseFloat(v) : p.type === 'int' ? parseInt(v, 10) : v;
+    }
+    return out;
+  };
+
   const submit = async () => {
     if (!modelName.trim()) { setError('Model name is required.'); return; }
     if (selectedDatasets.length === 0) { setError('Select at least one dataset.'); return; }
     setError(''); setSubmitting(true); setJobId(null); setJobDone(null);
     try {
+      const schema = schemas[modelType] ?? [];
       const res = await api.post('/train', {
         model_type: modelType,
         model_name: modelName.trim(),
         dataset_ids: selectedDatasets,
+        hyperparams: coerceParams(schema, hyperparams),
       });
       setJobId(res.data.job_id);
+      setJobActive(true);
+      setJobDone(null);
     } catch (err) {
       setError(
         err.response?.data?.errors?.join(', ') ||
@@ -56,6 +147,8 @@ export default function Train() {
     }
   };
 
+  const currentSchema = schemas[modelType] ?? [];
+
   return (
     <div className="page">
       <h1 className="page-title">Train a Model</h1>
@@ -63,7 +156,7 @@ export default function Train() {
       <div style={{ maxWidth: 480 }}>
         <div className="form-group">
           <label className="form-label">Model Type</label>
-          <select className="form-select" value={modelType} onChange={(e) => setModelType(e.target.value)}>
+          <select className="form-select" value={modelType} onChange={(e) => handleModelTypeChange(e.target.value)}>
             {modelTypes.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
         </div>
@@ -96,6 +189,20 @@ export default function Train() {
           </div>
         </div>
 
+        {currentSchema.length > 0 && (
+          <div style={{ borderTop: '1px solid #1e3a5f', paddingTop: '1rem', marginTop: '0.5rem' }}>
+            <p className="form-label" style={{ marginBottom: '0.75rem' }}>Hyperparameters</p>
+            {currentSchema.map((p) => (
+              <HyperparamField
+                key={p.key}
+                param={p}
+                value={hyperparams[p.key]}
+                onChange={handleParamChange}
+              />
+            ))}
+          </div>
+        )}
+
         {error && <p className="error-msg">{error}</p>}
 
         <button
@@ -109,16 +216,22 @@ export default function Train() {
       </div>
 
       {jobId && (
-        <JobStatus
-          jobId={jobId}
-          onComplete={(job) => setJobDone(job)}
-        />
-      )}
-
-      {jobDone?.status === 'COMPLETED' && (
-        <p className="success-msg" style={{ marginTop: '1rem' }}>
-          Training complete. Model ID: {jobDone.result?.model_id}. Activate it from the Models page.
-        </p>
+        <div style={{ display: 'flex', gap: '2.5rem', alignItems: 'flex-start', marginTop: '1.5rem', flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 240 }}>
+            <JobStatus
+              jobId={jobId}
+              onComplete={(job) => { setJobDone(job); setJobActive(false); }}
+            />
+            {jobDone?.status === 'COMPLETED' && (
+              <p className="success-msg" style={{ marginTop: '1rem' }}>
+                Training complete. Model ID: {jobDone.result?.model_id}. Activate it from the Models page.
+              </p>
+            )}
+          </div>
+          <div style={{ flex: 1, minWidth: 320 }}>
+            <TrainingChart jobId={jobId} active={jobActive} />
+          </div>
+        </div>
       )}
     </div>
   );
