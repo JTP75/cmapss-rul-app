@@ -22,6 +22,13 @@ lowVarThreshold  = 0.01
 # Path to the CMAPSS dataset directory (kagglehub cache location)
 cmapssPath       = ~/.cache/kagglehub/datasets/palbha/cmapss-jet-engine-simulated-data/versions/1
 
+[Metrics]
+# PHM asymmetric scoring constants (Saxena et al., PHM08 eq. 11)
+# a1: denominator for early predictions (d < 0)
+# a2: denominator for late predictions (d >= 0)
+phmA1            = 13
+phmA2            = 10
+
 [Server]
 host             = 0.0.0.0
 port             = 5000

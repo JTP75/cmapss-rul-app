@@ -12,11 +12,20 @@ export default function Predict() {
   const [tab, setTab] = useState('simulate');
 
   const [rulClip, setRulClip] = useState(null);
+  const [phmA1, setPhmA1] = useState(null);
+  const [phmA2, setPhmA2] = useState(null);
   useEffect(() => {
-    api.get('/config').then((r) => setRulClip(r.data.rulClip));
+    api.get('/config').then((r) => {
+      setRulClip(r.data.rulClip);
+      setPhmA1(r.data.phmA1);
+      setPhmA2(r.data.phmA2);
+    });
   }, []);
 
   const [predictionsOpen, setPredictionsOpen] = useState(true);
+  const ALL_METRICS = ['rmse', 'phm_score', 'mape', 'smape'];
+  const METRIC_LABELS = { rmse: 'RMSE', phm_score: 'PHM Score', mape: 'MAPE', smape: 'sMAPE' };
+  const [selectedMetrics, setSelectedMetrics] = useState(new Set(['rmse', 'phm_score']));
 
   // Simulate state
   const [simDatasetId, setSimDatasetId] = useState(null);
@@ -53,7 +62,7 @@ export default function Predict() {
 
   const runSimulation = async () => {
     if (!simDatasetId) { setSimError('Select a dataset.'); return; }
-    setSimLoading(true); setSimError(''); setSimResult(null); setChartData(null); setChartUnit(null); setPredictionsOpen(true);
+    setSimLoading(true); setSimError(''); setSimResult(null); setChartData(null); setChartUnit(null); setPredictionsOpen(false);
     try {
       const body = { dataset_id: simDatasetId };
       if (simUnits.length > 0) body.unit_numbers = simUnits;
@@ -116,13 +125,42 @@ export default function Predict() {
           {simResult && (
             <>
               {simResult.metrics && Object.keys(simResult.metrics).length > 0 && (
-                <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '1.5rem' }}>
-                  {Object.entries(simResult.metrics).map(([k, v]) => (
-                    <div key={k} className="stat-card" style={{ minWidth: 100 }}>
-                      <div className="stat-value" style={{ fontSize: '1.4rem' }}>{v}</div>
-                      <div className="stat-label">{k.toUpperCase()}</div>
-                    </div>
-                  ))}
+                <div style={{ marginTop: '1.5rem' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.75rem' }}>
+                    {ALL_METRICS.filter((m) => m in simResult.metrics).map((m) => {
+                      const active = selectedMetrics.has(m);
+                      return (
+                        <button
+                          key={m}
+                          onClick={() => setSelectedMetrics((prev) => {
+                            const next = new Set(prev);
+                            next.has(m) ? next.delete(m) : next.add(m);
+                            return next;
+                          })}
+                          style={{
+                            padding: '2px 10px',
+                            fontSize: '0.75rem',
+                            borderRadius: 12,
+                            border: '1px solid',
+                            cursor: 'pointer',
+                            background: active ? '#0f3460' : 'transparent',
+                            borderColor: active ? '#e94560' : '#3a4a6b',
+                            color: active ? '#e0e6f0' : '#a0a8b8',
+                          }}
+                        >
+                          {METRIC_LABELS[m]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                    {ALL_METRICS.filter((m) => selectedMetrics.has(m) && m in simResult.metrics).map((m) => (
+                      <div key={m} className="stat-card" style={{ minWidth: 100 }}>
+                        <div className="stat-value" style={{ fontSize: '1.4rem' }}>{simResult.metrics[m]}</div>
+                        <div className="stat-label">{METRIC_LABELS[m]}</div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -148,7 +186,7 @@ export default function Predict() {
               {simResult.predictions.some((p) => p.true_rul != null) && (
                 <>
                   <h2 className="section-title" style={{ marginTop: '1.5rem' }}>Predicted vs True RUL</h2>
-                  <RulScatter predictions={simResult.predictions} rulClip={rulClip} />
+                  <RulScatter predictions={simResult.predictions} rulClip={rulClip} phmA1={phmA1} phmA2={phmA2} selectedMetrics={selectedMetrics} />
                 </>
               )}
 

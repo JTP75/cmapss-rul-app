@@ -37,6 +37,12 @@ LOW_VAR_THRESHOLD: float = _config.getfloat("Preprocessing", "lowVarThreshold")
 CMAPSS_DATA_PATH: str = os.path.expanduser(_config.get("Data", "cmapssPath"))
 
 # ---------------------------------------------------------------------------
+# Metrics
+# ---------------------------------------------------------------------------
+PHM_A1: float = _config.getfloat("Metrics", "phmA1")
+PHM_A2: float = _config.getfloat("Metrics", "phmA2")
+
+# ---------------------------------------------------------------------------
 # Server
 # ---------------------------------------------------------------------------
 SERVER_HOST: str = _config.get("Server", "host")

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from config.ConfigConst import PHM_A1, PHM_A2
+
 
 def rmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Root Mean Squared Error."""
@@ -30,12 +32,12 @@ def phm_score(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """
     Asymmetric PHM scoring function for RUL prediction (eq. 11).
 
-    Penalizes late predictions (d >= 0) less steeply than early predictions
+    Penalizes late predictions (d >= 0) more steeply than early predictions
     (d < 0), reflecting that overestimating remaining life is the more
     safety-critical error in aerospace prognostics.
 
-        s = sum( exp(d / a1) - 1 )  for d < 0,  a1 = 10
-          = sum( exp(d / a2) - 1 )  for d >= 0, a2 = 13
+        s = sum( exp(-d / a1) - 1 )  for d < 0,  a1 = 13
+          = sum( exp( d / a2) - 1 )  for d >= 0, a2 = 10
 
     where d = y_pred - y_true (estimated RUL minus true RUL).
 
@@ -43,9 +45,9 @@ def phm_score(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     Run-to-Failure Simulation", 2008 International Conference on Prognostics
     and Health Management (PHM08), IEEE. https://ieeexplore.ieee.org/document/4711414
     """
-    a1, a2 = 10.0, 13.0
+    a1, a2 = PHM_A1, PHM_A2
     d = y_pred - y_true
-    scores = np.where(d < 0, np.exp(d / a1) - 1, np.exp(d / a2) - 1)
+    scores = np.where(d < 0, np.exp(-d / a1) - 1, np.exp(d / a2) - 1)
     # the paper defines this as a sum over a fixed test set; we normalize by n
     # so scores remain comparable across datasets with different numbers of engines
     return float(np.sum(scores) / len(scores))
