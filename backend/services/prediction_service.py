@@ -17,7 +17,7 @@ from backend.services import model_service, dataset_service
 from backend.database.dao import prediction_dao
 from backend.metrics.scoring import rmse, mape, smape
 from backend.preprocessing.pipeline import PreprocessingPipeline
-from config.ConfigConst import FEATURE_COLUMNS
+from config.ConfigConst import FEATURE_COLUMNS, RUL_CLIP
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +120,7 @@ def simulate(
 
     metrics = {}
     if y_true_list:
-        y_true_arr = np.array(y_true_list)
+        y_true_arr = np.clip(np.array(y_true_list), 0, RUL_CLIP)
         y_pred_arr = np.array(y_pred_list)
         metrics = {
             "rmse": round(rmse(y_true_arr, y_pred_arr), 4),

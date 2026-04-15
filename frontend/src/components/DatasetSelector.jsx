@@ -17,6 +17,7 @@ export default function DatasetSelector({ onDatasetChange, onEngineChange, split
     api.get(`/datasets/${selectedDataset}/engines?split=${split}`).then((res) => {
       setEngines(res.data.engines || []);
       setSelectedEngines([]);
+      onEngineChange && onEngineChange([]);
     });
     onDatasetChange && onDatasetChange(Number(selectedDataset));
   }, [selectedDataset]);

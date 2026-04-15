@@ -3,4 +3,4 @@ from flask import Blueprint
 
 v1_bp = Blueprint("v1", __name__, url_prefix="/api/v1")
 
-from backend.api.v1 import predict, train, models, datasets, jobs  # noqa: E402, F401
+from backend.api.v1 import predict, train, models, datasets, jobs, config  # noqa: E402, F401

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import api from '../api/client';
 import DatasetSelector from '../components/DatasetSelector';
 import ModelSelector from '../components/ModelSelector';
@@ -10,6 +10,13 @@ import './Page.css';
 
 export default function Predict() {
   const [tab, setTab] = useState('simulate');
+
+  const [rulClip, setRulClip] = useState(null);
+  useEffect(() => {
+    api.get('/config').then((r) => setRulClip(r.data.rulClip));
+  }, []);
+
+  const [predictionsOpen, setPredictionsOpen] = useState(true);
 
   // Simulate state
   const [simDatasetId, setSimDatasetId] = useState(null);
@@ -27,13 +34,26 @@ export default function Predict() {
 
   // Sensor chart state for simulate
   const [chartData, setChartData] = useState(null);
+  const [chartUnit, setChartUnit] = useState(null);
   const [selectedSensors, setSelectedSensors] = useState(
     new Set(['sensor_02', 'sensor_04', 'sensor_07', 'sensor_11', 'sensor_12'])
   );
 
+  const loadChartData = async (datasetId, unit, resetSensors = false) => {
+    const sRes = await api.get(`/datasets/${datasetId}/engines/${unit}/sensors?split=test`);
+    const data = sRes.data.sensor_data || [];
+    setChartData(data);
+    setChartUnit(unit);
+    if (resetSensors && data.length > 0) {
+      const available = Object.keys(data[0]).filter((k) => k.startsWith('sensor_'));
+      const defaults = ['sensor_02', 'sensor_04', 'sensor_07', 'sensor_11', 'sensor_12'];
+      setSelectedSensors(new Set(defaults.filter((s) => available.includes(s))));
+    }
+  };
+
   const runSimulation = async () => {
     if (!simDatasetId) { setSimError('Select a dataset.'); return; }
-    setSimLoading(true); setSimError(''); setSimResult(null); setChartData(null);
+    setSimLoading(true); setSimError(''); setSimResult(null); setChartData(null); setChartUnit(null); setPredictionsOpen(true);
     try {
       const body = { dataset_id: simDatasetId };
       if (simUnits.length > 0) body.unit_numbers = simUnits;
@@ -41,21 +61,8 @@ export default function Predict() {
       const res = await api.post('/predict/simulate', body);
       setSimResult(res.data);
 
-      // Load sensor data for first unit to display in chart
       const firstUnit = res.data.predictions[0]?.unit_number;
-      if (firstUnit) {
-        const sRes = await api.get(
-          `/datasets/${simDatasetId}/engines/${firstUnit}/sensors?split=test`
-        );
-        const data = sRes.data.sensor_data || [];
-        setChartData(data);
-        // Auto-select defaults that are present in the data
-        if (data.length > 0) {
-          const available = Object.keys(data[0]).filter((k) => k.startsWith('sensor_'));
-          const defaults = ['sensor_02', 'sensor_04', 'sensor_07', 'sensor_11', 'sensor_12'];
-          setSelectedSensors(new Set(defaults.filter((s) => available.includes(s))));
-        }
-      }
+      if (firstUnit) await loadChartData(simDatasetId, firstUnit, true);
     } catch (err) {
       setSimError(err.response?.data?.error || 'Simulation failed.');
     } finally {
@@ -119,21 +126,29 @@ export default function Predict() {
                 </div>
               )}
 
-              <h2 className="section-title" style={{ marginTop: '1.5rem' }}>Predictions</h2>
-              <div className="results-grid">
-                {simResult.predictions.map((p) => (
-                  <div key={p.unit_number} className="result-card">
-                    <div className="result-unit">Engine #{p.unit_number}</div>
-                    <div className="result-rul">{p.predicted_rul}</div>
-                    {p.true_rul != null && <div className="result-true">True: {p.true_rul}</div>}
-                  </div>
-                ))}
-              </div>
+              <h2
+                className="section-title"
+                style={{ marginTop: '1.5rem', cursor: 'pointer', userSelect: 'none' }}
+                onClick={() => setPredictionsOpen((v) => !v)}
+              >
+                {predictionsOpen ? '▾' : '▸'} Predictions
+              </h2>
+              {predictionsOpen && (
+                <div className="results-grid">
+                  {simResult.predictions.map((p) => (
+                    <div key={p.unit_number} className="result-card">
+                      <div className="result-unit">Engine #{p.unit_number}</div>
+                      <div className="result-rul">{p.predicted_rul}</div>
+                      {p.true_rul != null && <div className="result-true">True: {p.true_rul}</div>}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {simResult.predictions.some((p) => p.true_rul != null) && (
                 <>
                   <h2 className="section-title" style={{ marginTop: '1.5rem' }}>Predicted vs True RUL</h2>
-                  <RulScatter predictions={simResult.predictions} />
+                  <RulScatter predictions={simResult.predictions} rulClip={rulClip} />
                 </>
               )}
 
@@ -144,24 +159,36 @@ export default function Predict() {
                   next.has(s) ? next.delete(s) : next.add(s);
                   return next;
                 });
+                const chipStyle = (active) => ({
+                  padding: '2px 10px',
+                  fontSize: '0.75rem',
+                  borderRadius: 12,
+                  border: '1px solid',
+                  cursor: 'pointer',
+                  background: active ? '#0f3460' : 'transparent',
+                  borderColor: active ? '#e94560' : '#3a4a6b',
+                  color: active ? '#e0e6f0' : '#a0a8b8',
+                });
                 return (
                   <>
-                    <h2 className="section-title">Sensor Degradation (Engine #{simResult.predictions[0]?.unit_number})</h2>
+                    <h2 className="section-title">Sensor Degradation</h2>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.75rem' }}>
+                      {simResult.predictions.map((p) => (
+                        <button
+                          key={p.unit_number}
+                          onClick={() => chartUnit !== p.unit_number && loadChartData(simDatasetId, p.unit_number)}
+                          style={chipStyle(chartUnit === p.unit_number)}
+                        >
+                          #{p.unit_number}
+                        </button>
+                      ))}
+                    </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.75rem' }}>
                       {availableSensors.map((s) => (
                         <button
                           key={s}
                           onClick={() => toggleSensor(s)}
-                          style={{
-                            padding: '2px 10px',
-                            fontSize: '0.75rem',
-                            borderRadius: 12,
-                            border: '1px solid',
-                            cursor: 'pointer',
-                            background: selectedSensors.has(s) ? '#0f3460' : 'transparent',
-                            borderColor: selectedSensors.has(s) ? '#e94560' : '#3a4a6b',
-                            color: selectedSensors.has(s) ? '#e0e6f0' : '#a0a8b8',
-                          }}
+                          style={chipStyle(selectedSensors.has(s))}
                         >
                           {s.replace('sensor_', 's')}
                         </button>

@@ -23,36 +23,46 @@ const CustomTooltip = ({ active, payload }) => {
   );
 };
 
-export default function RulScatter({ predictions }) {
+export default function RulScatter({ predictions, rulClip }) {
   const withGroundTruth = predictions.filter((p) => p.true_rul != null);
   if (withGroundTruth.length === 0) {
     return <p style={{ color: '#a0a8b8' }}>No ground truth available for scatter plot.</p>;
   }
 
-  const allRul = withGroundTruth.flatMap((p) => [p.true_rul, p.predicted_rul]);
-  const axisMax = Math.ceil(Math.max(...allRul) * 1.05);
+  const axisMax = 200;
+  const ticks = Array.from({ length: axisMax / 25 + 1 }, (_, i) => i * 25);
+
+  const refLineProps = { stroke: '#6b8cba', strokeDasharray: '6 3', strokeWidth: 1.5 };
 
   return (
-    <ResponsiveContainer width="100%" height={340}>
+    <ResponsiveContainer width="80%" aspect={1}>
       <ScatterChart margin={{ top: 10, right: 20, left: 0, bottom: 20 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="#1e2d4a" />
         <XAxis
           type="number" dataKey="true_rul" name="True RUL"
-          domain={[0, axisMax]} stroke="#a0a8b8" tick={{ fontSize: 11 }}
+          domain={[0, axisMax]} ticks={ticks} stroke="#a0a8b8" tick={{ fontSize: 11 }}
           label={{ value: 'True RUL', position: 'insideBottom', offset: -10, fill: '#a0a8b8', fontSize: 12 }}
         />
         <YAxis
           type="number" dataKey="predicted_rul" name="Predicted RUL"
-          domain={[0, axisMax]} stroke="#a0a8b8" tick={{ fontSize: 11 }} width={45}
+          domain={[0, axisMax]} ticks={ticks} stroke="#a0a8b8" tick={{ fontSize: 11 }} width={45}
           label={{ value: 'Predicted RUL', angle: -90, position: 'insideLeft', offset: 10, fill: '#a0a8b8', fontSize: 12 }}
         />
         <Tooltip content={<CustomTooltip />} cursor={{ strokeDasharray: '3 3' }} />
 
+        {/* rising segment */}
         <ReferenceLine
-          segment={[{ x: 0, y: 0 }, { x: axisMax, y: axisMax }]}
-          stroke="#3a4a6b" strokeDasharray="6 3" strokeWidth={1.5}
-          label={{ value: 'perfect', position: 'insideTopLeft', fill: '#3a4a6b', fontSize: 11 }}
+          segment={[{ x: 0, y: 0 }, { x: rulClip ?? axisMax, y: rulClip ?? axisMax }]}
+          {...refLineProps}
         />
+        {/* flat segment (only when clip is known and there are points beyond it) */}
+        {rulClip != null && axisMax > rulClip && (
+          <ReferenceLine
+            segment={[{ x: rulClip, y: rulClip }, { x: axisMax, y: rulClip }]}
+            {...refLineProps}
+          />
+        )}
+
         {withGroundTruth.map((p, i) => (
           <Scatter
             key={p.unit_number}
