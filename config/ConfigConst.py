@@ -27,6 +27,11 @@ MODEL_ARTIFACT_DIR: str = _config.get("Model", "artifactDir")
 RUL_CLIP: int = _config.getint("Model", "rulClip")
 
 # ---------------------------------------------------------------------------
+# Window
+# ---------------------------------------------------------------------------
+SCATTER_TRAIL_DEPTH: int = _config.getint("Window", "scatterTrailDepth")
+
+# ---------------------------------------------------------------------------
 # Preprocessing
 # ---------------------------------------------------------------------------
 LOW_VAR_THRESHOLD: float = _config.getfloat("Preprocessing", "lowVarThreshold")

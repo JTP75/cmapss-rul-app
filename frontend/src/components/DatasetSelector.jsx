@@ -7,6 +7,7 @@ export default function DatasetSelector({ onDatasetChange, onEngineChange, split
   const [selectedDataset, setSelectedDataset] = useState('');
   const [engines, setEngines] = useState([]);
   const [selectedEngines, setSelectedEngines] = useState([]);
+  const [hoveredEngine, setHoveredEngine] = useState(null); // { unit, x, y } | null
 
   useEffect(() => {
     api.get('/datasets').then((res) => setDatasets(res.data.datasets || []));
@@ -58,11 +59,38 @@ export default function DatasetSelector({ onDatasetChange, onEngineChange, split
                 className={`engine-chip ${selectedEngines.includes(e.unit_number) ? 'selected' : ''}`}
                 onClick={() => handleEngineToggle(e.unit_number)}
                 type="button"
+                onMouseEnter={(ev) => {
+                  const r = ev.currentTarget.getBoundingClientRect();
+                  setHoveredEngine({ unit: e.unit_number, x: r.left + r.width / 2, y: r.top });
+                }}
+                onMouseLeave={() => setHoveredEngine(null)}
               >
                 #{e.unit_number}
               </button>
             ))}
           </div>
+          {hoveredEngine && (() => {
+            const eng = engines.find((e) => e.unit_number === hoveredEngine.unit);
+            return eng ? (
+              <div style={{
+                position: 'fixed',
+                top: hoveredEngine.y - 8,
+                left: hoveredEngine.x,
+                transform: 'translate(-50%, -100%)',
+                background: '#1a1a2e',
+                border: '1px solid #0f3460',
+                borderRadius: 6,
+                padding: '4px 8px',
+                fontSize: '0.72rem',
+                color: '#a0a8b8',
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+                zIndex: 1000,
+              }}>
+                {eng.cycle_count} cycles
+              </div>
+            ) : null;
+          })()}
         </>
       )}
     </div>

@@ -6,6 +6,7 @@ import HealthChart from '../components/HealthChart';
 import RulGauge from '../components/RulGauge';
 import RulScatter from '../components/RulScatter';
 import SensorDataTable from '../components/SensorDataTable';
+import CycleRangeSlider from '../components/CycleRangeSlider';
 import './Page.css';
 
 export default function Predict() {
@@ -14,11 +15,13 @@ export default function Predict() {
   const [rulClip, setRulClip] = useState(null);
   const [phmA1, setPhmA1] = useState(null);
   const [phmA2, setPhmA2] = useState(null);
+  const [scatterTrailDepth, setScatterTrailDepth] = useState(30);
   useEffect(() => {
     api.get('/config').then((r) => {
       setRulClip(r.data.rulClip);
       setPhmA1(r.data.phmA1);
       setPhmA2(r.data.phmA2);
+      if (r.data.scatterTrailDepth) setScatterTrailDepth(r.data.scatterTrailDepth);
     });
   }, []);
 
@@ -40,6 +43,24 @@ export default function Predict() {
   const [customModelId, setCustomModelId] = useState(null);
   const [customResult, setCustomResult] = useState(null);
   const [customError, setCustomError] = useState('');
+
+  // Window tab state
+  const [winDatasetId, setWinDatasetId] = useState(null);
+  const [winSplit, setWinSplit] = useState('train');
+  const [winUnits, setWinUnits] = useState([]);
+  const [winModelId, setWinModelId] = useState(null);
+  const [winLoading, setWinLoading] = useState(false);
+  const [winLoaded, setWinLoaded] = useState(false);
+  const [winEngineMaxCycles, setWinEngineMaxCycles] = useState({});
+  const [winSensorCache, setWinSensorCache] = useState({});
+  const [winCycleStart, setWinCycleStart] = useState(1);
+  const [winCycleEnd, setWinCycleEnd] = useState(1);
+  const [winSliderMax, setWinSliderMax] = useState(1);
+  const [winFocusedUnit, setWinFocusedUnit] = useState(null);
+  const [winCurrentResult, setWinCurrentResult] = useState(null);
+  const [winScatterTrail, setWinScatterTrail] = useState([]);
+  const [winError, setWinError] = useState('');
+  const [winHoveredUnit, setWinHoveredUnit] = useState(null);
 
   // Sensor chart state for simulate
   const [chartData, setChartData] = useState(null);
@@ -96,12 +117,126 @@ export default function Predict() {
     }
   };
 
+  const loadWindow = async () => {
+    if (!winDatasetId) { setWinError('Select a dataset.'); return; }
+    setWinLoading(true);
+    setWinError('');
+    setWinLoaded(false);
+    setWinCurrentResult(null);
+    setWinScatterTrail([]);
+    try {
+      // fetch engines for the chosen split to get max cycles
+      const engRes = await api.get(`/datasets/${winDatasetId}/engines?split=${winSplit}`);
+      const allEngines = engRes.data.engines || [];
+
+      // if user selected specific engines, filter; else use all
+      const targetEngines = winUnits.length > 0
+        ? allEngines.filter((e) => winUnits.includes(e.unit_number))
+        : allEngines;
+
+      if (targetEngines.length === 0) {
+        setWinError('No engines found for this dataset/split.');
+        setWinLoading(false);
+        return;
+      }
+
+      // build max-cycle map from engine metadata
+      const maxCyclesMap = {};
+      targetEngines.forEach((e) => { maxCyclesMap[e.unit_number] = e.cycle_count; });
+      setWinEngineMaxCycles(maxCyclesMap);
+
+      const globalMax = Math.max(...Object.values(maxCyclesMap));
+      setWinSliderMax(globalMax);
+      setWinCycleStart(1);
+      setWinCycleEnd(globalMax);
+
+      // pre-fetch sensor data for each engine (for health chart)
+      const cache = {};
+      await Promise.all(
+        targetEngines.map(async (e) => {
+          const sRes = await api.get(
+            `/datasets/${winDatasetId}/engines/${e.unit_number}/sensors?split=${winSplit}`
+          );
+          cache[e.unit_number] = sRes.data.sensor_data || [];
+        })
+      );
+      setWinSensorCache(cache);
+      setWinFocusedUnit(targetEngines[0].unit_number);
+      setWinLoaded(true);
+    } catch (err) {
+      setWinError(err.response?.data?.error || 'Failed to load engine data.');
+    } finally {
+      setWinLoading(false);
+    }
+  };
+
+  // debounced recalculate whenever cycle range changes (after data is loaded)
+  useEffect(() => {
+    if (!winLoaded || !winDatasetId) return;
+    const t = setTimeout(async () => {
+      try {
+        const body = {
+          dataset_id: winDatasetId,
+          split: winSplit,
+          cycle_start: winCycleStart,
+          cycle_end: winCycleEnd,
+        };
+        if (winUnits.length > 0) body.unit_numbers = winUnits;
+        if (winModelId) body.model_id = winModelId;
+        const res = await api.post('/predict/window', body);
+        setWinCurrentResult(res.data);
+        setWinScatterTrail((prev) => {
+          const entry = {
+            cycle_end: winCycleEnd,
+            predictions: res.data.predictions.filter((p) => p.true_rul != null),
+          };
+          const next = [...prev, entry];
+          return next.slice(-scatterTrailDepth);
+        });
+        setWinError('');
+      } catch (err) {
+        setWinError(
+          err.response?.data?.error ||
+          (err.response?.data?.errors || []).join(', ') ||
+          'Window prediction failed.'
+        );
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [winCycleStart, winCycleEnd, winLoaded, winDatasetId, winSplit, winUnits, winModelId, scatterTrailDepth]);
+
+  // flatten scatter trail into a single predictions array for RulScatter
+  const winScatterPoints = winScatterTrail.flatMap((entry) => entry.predictions);
+
+  // reset window state when dataset/split selection changes
+  const handleWinDatasetChange = (id) => {
+    setWinDatasetId(id);
+    setWinLoaded(false);
+    setWinCurrentResult(null);
+    setWinScatterTrail([]);
+  };
+
+  const handleWinEngineChange = (units) => {
+    setWinUnits(units);
+    setWinLoaded(false);
+    setWinCurrentResult(null);
+    setWinScatterTrail([]);
+  };
+
+  const handleWinSplitToggle = (split) => {
+    setWinSplit(split);
+    setWinLoaded(false);
+    setWinCurrentResult(null);
+    setWinScatterTrail([]);
+  };
+
   return (
     <div className="page">
       <h1 className="page-title">Predict RUL</h1>
 
       <div className="tabs">
         <button className={`tab ${tab === 'simulate' ? 'active' : ''}`} onClick={() => setTab('simulate')}>Simulate</button>
+        <button className={`tab ${tab === 'window' ? 'active' : ''}`} onClick={() => setTab('window')}>Window</button>
         <button className={`tab ${tab === 'custom' ? 'active' : ''}`} onClick={() => setTab('custom')}>Custom Input</button>
       </div>
 
@@ -233,6 +368,205 @@ export default function Predict() {
                       ))}
                     </div>
                     <HealthChart sensorData={chartData} sensors={[...selectedSensors]} />
+                  </>
+                );
+              })()}
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === 'window' && (
+        <div>
+          {/* split toggle */}
+          <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+            {['train', 'test'].map((s) => (
+              <button
+                key={s}
+                onClick={() => handleWinSplitToggle(s)}
+                style={{
+                  padding: '4px 14px',
+                  fontSize: '0.8rem',
+                  borderRadius: 12,
+                  border: '1px solid',
+                  cursor: 'pointer',
+                  background: winSplit === s ? '#0f3460' : 'transparent',
+                  borderColor: winSplit === s ? '#e94560' : '#3a4a6b',
+                  color: winSplit === s ? '#e0e6f0' : '#a0a8b8',
+                  textTransform: 'capitalize',
+                }}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
+            <DatasetSelector
+              key={winSplit}
+              onDatasetChange={handleWinDatasetChange}
+              onEngineChange={handleWinEngineChange}
+              split={winSplit}
+            />
+            <ModelSelector value={winModelId} onChange={setWinModelId} label="Model (optional)" />
+          </div>
+
+          <button
+            className="btn btn-primary"
+            onClick={loadWindow}
+            disabled={winLoading || !winDatasetId}
+          >
+            {winLoading ? 'Loading...' : 'Load'}
+          </button>
+
+          {winError && <p className="error-msg">{winError}</p>}
+
+          {winLoaded && (
+            <>
+              <div style={{ marginTop: '1.5rem' }}>
+                <CycleRangeSlider
+                  min={1}
+                  max={winSliderMax}
+                  start={winCycleStart}
+                  end={winCycleEnd}
+                  onChange={({ start, end }) => { setWinCycleStart(start); setWinCycleEnd(end); }}
+                />
+              </div>
+
+              {winCurrentResult && winCurrentResult.metrics && Object.keys(winCurrentResult.metrics).length > 0 && (
+                <div style={{ marginTop: '1.5rem' }}>
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+                    {ALL_METRICS.filter((m) => m in winCurrentResult.metrics).map((m) => {
+                      const active = selectedMetrics.has(m);
+                      return (
+                        <button
+                          key={m}
+                          onClick={() => setSelectedMetrics((prev) => {
+                            const next = new Set(prev);
+                            next.has(m) ? next.delete(m) : next.add(m);
+                            return next;
+                          })}
+                          style={{
+                            padding: '2px 10px',
+                            fontSize: '0.75rem',
+                            borderRadius: 12,
+                            border: '1px solid',
+                            cursor: 'pointer',
+                            background: active ? '#0f3460' : 'transparent',
+                            borderColor: active ? '#e94560' : '#3a4a6b',
+                            color: active ? '#e0e6f0' : '#a0a8b8',
+                          }}
+                        >
+                          {METRIC_LABELS[m]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                    {ALL_METRICS.filter((m) => selectedMetrics.has(m) && m in winCurrentResult.metrics).map((m) => (
+                      <div key={m} className="stat-card" style={{ minWidth: 100 }}>
+                        <div className="stat-value" style={{ fontSize: '1.4rem' }}>{winCurrentResult.metrics[m]}</div>
+                        <div className="stat-label">{METRIC_LABELS[m]}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {winScatterPoints.length > 0 && (
+                <>
+                  <h2 className="section-title" style={{ marginTop: '1.5rem' }}>
+                    Predicted vs True RUL
+                    <span style={{ fontSize: '0.75rem', color: '#6b7a99', fontWeight: 'normal', marginLeft: '0.75rem' }}>
+                      ({winScatterTrail.length} position{winScatterTrail.length !== 1 ? 's' : ''} in trail)
+                    </span>
+                  </h2>
+                  <RulScatter
+                    predictions={winScatterPoints}
+                    rulClip={rulClip}
+                    phmA1={phmA1}
+                    phmA2={phmA2}
+                    selectedMetrics={selectedMetrics}
+                  />
+                </>
+              )}
+
+              {winFocusedUnit != null && winSensorCache[winFocusedUnit] && (() => {
+                const focusedData = winSensorCache[winFocusedUnit];
+                const availableSensors = focusedData.length > 0
+                  ? Object.keys(focusedData[0]).filter((k) => k.startsWith('sensor_'))
+                  : [];
+                const toggleSensor = (s) => setSelectedSensors((prev) => {
+                  const next = new Set(prev);
+                  next.has(s) ? next.delete(s) : next.add(s);
+                  return next;
+                });
+                const chipStyle = (active) => ({
+                  padding: '2px 10px',
+                  fontSize: '0.75rem',
+                  borderRadius: 12,
+                  border: '1px solid',
+                  cursor: 'pointer',
+                  background: active ? '#0f3460' : 'transparent',
+                  borderColor: active ? '#e94560' : '#3a4a6b',
+                  color: active ? '#e0e6f0' : '#a0a8b8',
+                });
+                return (
+                  <>
+                    <h2 className="section-title" style={{ marginTop: '1.5rem' }}>Sensor Degradation</h2>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.75rem' }}>
+                      {Object.keys(winSensorCache).map((unit) => (
+                        <div
+                          key={unit}
+                          style={{ position: 'relative' }}
+                          onMouseEnter={() => setWinHoveredUnit(unit)}
+                          onMouseLeave={() => setWinHoveredUnit(null)}
+                        >
+                          <button
+                            onClick={() => setWinFocusedUnit(Number(unit))}
+                            style={chipStyle(winFocusedUnit === Number(unit))}
+                          >
+                            #{unit}
+                          </button>
+                          {winHoveredUnit === unit && (
+                            <div style={{
+                              position: 'absolute',
+                              bottom: 'calc(100% + 6px)',
+                              left: '50%',
+                              transform: 'translateX(-50%)',
+                              background: '#1a1a2e',
+                              border: '1px solid #0f3460',
+                              borderRadius: 6,
+                              padding: '4px 8px',
+                              fontSize: '0.72rem',
+                              color: '#a0a8b8',
+                              whiteSpace: 'nowrap',
+                              pointerEvents: 'none',
+                              zIndex: 10,
+                            }}>
+                              {winEngineMaxCycles[Number(unit)] ?? '?'} cycles
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.75rem' }}>
+                      {availableSensors.map((s) => (
+                        <button
+                          key={s}
+                          onClick={() => toggleSensor(s)}
+                          style={chipStyle(selectedSensors.has(s))}
+                        >
+                          {s.replace('sensor_', 's')}
+                        </button>
+                      ))}
+                    </div>
+                    <HealthChart
+                      sensorData={focusedData}
+                      sensors={[...selectedSensors]}
+                      highlightStart={winCycleStart}
+                      highlightEnd={winCycleEnd}
+                    />
                   </>
                 );
               })()}

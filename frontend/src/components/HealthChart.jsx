@@ -1,5 +1,5 @@
 import {
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ReferenceArea,
 } from 'recharts';
 
 const SENSOR_COLORS = [
@@ -10,7 +10,7 @@ const SENSOR_COLORS = [
   '#93c5fd',
 ];
 
-export default function HealthChart({ sensorData, sensors }) {
+export default function HealthChart({ sensorData, sensors, highlightStart, highlightEnd }) {
   if (!sensorData || sensorData.length === 0) {
     return <p style={{ color: '#a0a8b8' }}>No sensor data to display.</p>;
   }
@@ -33,6 +33,9 @@ export default function HealthChart({ sensorData, sensors }) {
           labelStyle={{ color: '#e0e6f0' }}
         />
         <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
+        {highlightStart != null && highlightEnd != null && (
+          <ReferenceArea x1={highlightStart} x2={highlightEnd} fill="#e94560" fillOpacity={0.08} />
+        )}
         {displaySensors.map((s, i) => (
           <Line
             key={s}

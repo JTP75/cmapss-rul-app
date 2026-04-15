@@ -4,7 +4,7 @@ from flask import request, jsonify
 
 from backend.api.v1 import v1_bp
 from backend.database.connection import get_db
-from backend.validation.validators import validate_predict_input
+from backend.validation.validators import validate_predict_input, validate_predict_window_input
 from backend.services import prediction_service
 
 
@@ -101,6 +101,77 @@ def simulate():
     conn = get_db()
     try:
         result = prediction_service.simulate(conn, dataset_id, unit_numbers, model_id=model_id)
+        return jsonify(result), 200
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except FileNotFoundError as exc:
+        return jsonify({"error": str(exc)}), 404
+
+
+@v1_bp.route("/predict/window", methods=["POST"])
+def predict_window():
+    """
+    Predict RUL for engines at a specific cycle within a chosen window, with auto-computed GT RUL.
+    ---
+    tags:
+      - Predictions
+    parameters:
+      - in: body
+        name: body
+        required: true
+        schema:
+          type: object
+          required:
+            - dataset_id
+            - split
+            - cycle_start
+            - cycle_end
+          properties:
+            dataset_id:
+              type: integer
+              description: CMAPSS dataset id (1-4)
+            split:
+              type: string
+              enum: [train, test]
+              description: Data split to query
+            cycle_start:
+              type: integer
+              description: start of the window (inclusive, for context)
+            cycle_end:
+              type: integer
+              description: end of the window; prediction is made at this cycle
+            unit_numbers:
+              type: array
+              items:
+                type: integer
+              description: engine unit numbers (all if omitted)
+            model_id:
+              type: integer
+              description: model to use (uses active model if omitted)
+    responses:
+      200:
+        description: window predictions with auto-computed GT RUL and metrics
+      400:
+        description: validation error
+      404:
+        description: model or data not found
+    """
+    data = request.get_json(force=True, silent=True) or {}
+    cleaned, errors = validate_predict_window_input(data)
+    if errors:
+        return jsonify({"errors": errors}), 400
+
+    conn = get_db()
+    try:
+        result = prediction_service.predict_window(
+            conn,
+            dataset_id=cleaned["dataset_id"],
+            split=cleaned["split"],
+            cycle_start=cleaned["cycle_start"],
+            cycle_end=cleaned["cycle_end"],
+            unit_numbers=cleaned.get("unit_numbers"),
+            model_id=cleaned.get("model_id"),
+        )
         return jsonify(result), 200
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 404

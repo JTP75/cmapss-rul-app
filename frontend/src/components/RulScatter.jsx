@@ -86,14 +86,29 @@ export default function RulScatter({ predictions, rulClip, phmA1, phmA2, selecte
           />
         )}
 
-        {withGroundTruth.map((p, i) => (
-          <Scatter
-            key={p.unit_number}
-            name={`Engine #${p.unit_number}`}
-            data={[p]}
-            fill={UNIT_COLORS[i % UNIT_COLORS.length]}
-          />
-        ))}
+        {(() => {
+          // group by unit_number with stable color assignment (sorted ascending)
+          const unitNums = [...new Set(withGroundTruth.map((p) => p.unit_number))].sort((a, b) => a - b);
+          const colorByUnit = Object.fromEntries(
+            unitNums.map((u, i) => [u, UNIT_COLORS[i % UNIT_COLORS.length]])
+          );
+          const grouped = unitNums.map((u) => ({
+            unit: u,
+            data: withGroundTruth.filter((p) => p.unit_number === u),
+            color: colorByUnit[u],
+          }));
+          return grouped.map(({ unit, data, color }) => (
+            <Scatter
+              key={unit}
+              name={`Engine #${unit}`}
+              data={data}
+              fill={color}
+              stroke={color}
+              line={data.length > 1 ? { stroke: color, strokeWidth: 1.5, strokeOpacity: 0.5 } : false}
+              lineType="joint"
+            />
+          ));
+        })()}
       </ScatterChart>
     </ResponsiveContainer>
   );

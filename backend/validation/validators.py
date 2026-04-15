@@ -120,6 +120,56 @@ def validate_train_input(data: Any) -> tuple[dict, list[str]]:
     return data, []
 
 
+def validate_predict_window_input(data: Any) -> tuple[dict, list[str]]:
+    """
+    Validate the body of POST /api/v1/predict/window.
+
+    Required: dataset_id, split, cycle_start, cycle_end
+    Optional: unit_numbers, model_id
+
+    Returns:
+        (cleaned_data, errors)
+    """
+    errors: list[str] = []
+
+    if not isinstance(data, dict):
+        errors.append("Request body must be a JSON object.")
+        _log_errors(errors, "predict_window")
+        return {}, errors
+
+    dataset_id = data.get("dataset_id")
+    if not isinstance(dataset_id, int) or dataset_id not in (1, 2, 3, 4):
+        errors.append("dataset_id must be an integer between 1 and 4.")
+
+    split = data.get("split")
+    if split not in ("train", "test"):
+        errors.append("split must be 'train' or 'test'.")
+
+    cycle_start = data.get("cycle_start")
+    if not isinstance(cycle_start, int) or cycle_start < 1:
+        errors.append("cycle_start must be a positive integer.")
+
+    cycle_end = data.get("cycle_end")
+    if not isinstance(cycle_end, int) or cycle_end < 1:
+        errors.append("cycle_end must be a positive integer.")
+
+    if isinstance(cycle_start, int) and isinstance(cycle_end, int) and cycle_start > cycle_end:
+        errors.append("cycle_start must be <= cycle_end.")
+
+    unit_numbers = data.get("unit_numbers")
+    if unit_numbers is not None:
+        if not isinstance(unit_numbers, list):
+            errors.append("'unit_numbers' must be a list of integers or null.")
+        elif not all(isinstance(u, int) and u > 0 for u in unit_numbers):
+            errors.append("All 'unit_numbers' must be positive integers.")
+
+    if errors:
+        _log_errors(errors, "predict_window")
+        return {}, errors
+
+    return data, []
+
+
 def _log_errors(errors: list[str], endpoint: str) -> None:
     logger.warning(
         "Validation failed on endpoint '%s' (%d error(s)):\n  %s",

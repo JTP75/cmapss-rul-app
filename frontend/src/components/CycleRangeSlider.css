@@ -1,0 +1,122 @@
+.crs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 320px;
+}
+
+.crs--disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* number inputs row */
+.crs-inputs {
+  display: flex;
+  gap: 1.5rem;
+}
+
+.crs-input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.crs-label {
+  font-size: 0.75rem;
+  color: #a0a8b8;
+}
+
+.crs-number {
+  width: 90px;
+  padding: 0.35rem 0.5rem;
+  background: #0d1b2a;
+  border: 1px solid #1e3a5f;
+  border-radius: 6px;
+  color: #e0e6f0;
+  font-size: 0.9rem;
+}
+
+.crs-number:focus {
+  outline: none;
+  border-color: #3b82f6;
+}
+
+/* dual-range slider track */
+.crs-track-wrapper {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: center;
+}
+
+/* background rail */
+.crs-track-wrapper::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: #1e3a5f;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/* highlighted fill between handles */
+.crs-fill {
+  position: absolute;
+  height: 4px;
+  background: #e94560;
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* both range inputs are stacked on the same track */
+.crs-range {
+  position: absolute;
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  background: transparent;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.crs-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #e94560;
+  border: 2px solid #0d1b2a;
+  cursor: pointer;
+  pointer-events: all;
+  transition: background 0.15s;
+}
+
+.crs-range::-webkit-slider-thumb:hover {
+  background: #ff6b81;
+}
+
+.crs-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #e94560;
+  border: 2px solid #0d1b2a;
+  cursor: pointer;
+  pointer-events: all;
+}
+
+.crs-range--end {
+  z-index: 3;
+}
+
+/* min/max labels */
+.crs-bounds {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: #6b7a99;
+}

@@ -29,6 +29,10 @@ cmapssPath       = ~/.cache/kagglehub/datasets/palbha/cmapss-jet-engine-simulate
 phmA1            = 13
 phmA2            = 10
 
+[Window]
+# max number of slider positions retained in the scatter trail (frontend)
+scatterTrailDepth = 30
+
 [Server]
 host             = 0.0.0.0
 port             = 5000

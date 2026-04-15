@@ -76,6 +76,44 @@ def get_sensor_data_for_units(
     return [dict(r) for r in rows]
 
 
+def get_sensor_data_by_cycle_range(
+    conn: sqlite3.Connection,
+    dataset_id: int,
+    unit_numbers: Optional[list[int]],
+    split: str,
+    cycle_start: int,
+    cycle_end: int,
+) -> list[dict]:
+    """Return sensor rows within [cycle_start, cycle_end] for the given units and split."""
+    if unit_numbers:
+        placeholders = ",".join("?" * len(unit_numbers))
+        rows = conn.execute(
+            f"""
+            SELECT * FROM sensor_data
+            WHERE dataset_id = ?
+              AND split = ?
+              AND unit_number IN ({placeholders})
+              AND n_cycles >= ?
+              AND n_cycles <= ?
+            ORDER BY unit_number, n_cycles
+            """,
+            (dataset_id, split, *unit_numbers, cycle_start, cycle_end),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            """
+            SELECT * FROM sensor_data
+            WHERE dataset_id = ?
+              AND split = ?
+              AND n_cycles >= ?
+              AND n_cycles <= ?
+            ORDER BY unit_number, n_cycles
+            """,
+            (dataset_id, split, cycle_start, cycle_end),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def get_rul_ground_truth(
     conn: sqlite3.Connection,
     dataset_id: int,
