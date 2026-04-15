@@ -20,6 +20,8 @@ import logging
 from typing import Callable, Any
 
 from backend.models.base import ModelWrapper
+from backend.models.pytorch_wrapper import PyTorchModelWrapper
+from backend.models.simple_lstm import LSTMRegressor
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +109,20 @@ def _register_defaults() -> None:
             random_state=kw.pop("random_state", 42),
             **kw,
         ),
+    )
+    ModelFactory.register(
+        "simple_lstm",
+        lambda **kw: PyTorchModelWrapper(
+            model_class=LSTMRegressor,
+            model_type="simple_lstm",
+            input_size=kw.pop("input_size", 23),
+            hidden_size=kw.pop("hidden_size", 64),
+            num_layers=kw.pop("num_layers", 2),
+            dropout=kw.pop("dropout", 0.2),
+            epochs=kw.pop("epochs", 50),
+            lr=kw.pop("lr", 1e-3),
+            **kw,
+        )
     )
 
 

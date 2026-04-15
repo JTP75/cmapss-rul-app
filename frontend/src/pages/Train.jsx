@@ -1,9 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import api from '../api/client';
 import JobStatus from '../components/JobStatus';
 import './Page.css';
 
-const MODEL_TYPES = ['naive', 'linear_regression', 'svr', 'random_forest'];
 const DATASETS = [
   { id: 1, name: 'FD001' },
   { id: 2, name: 'FD002' },
@@ -12,6 +11,7 @@ const DATASETS = [
 ];
 
 export default function Train() {
+  const [modelTypes, setModelTypes] = useState([]);
   const [modelType, setModelType] = useState('random_forest');
   const [modelName, setModelName] = useState('');
   const [selectedDatasets, setSelectedDatasets] = useState([1, 2, 3, 4]);
@@ -19,6 +19,14 @@ export default function Train() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [jobDone, setJobDone] = useState(null);
+
+  useEffect(() => {
+    api.get('/config').then((r) => {
+      const types = r.data.modelTypes ?? [];
+      setModelTypes(types);
+      if (!types.includes(modelType)) setModelType(types[0] ?? '');
+    });
+  }, []);
 
   const toggleDataset = (id) => {
     setSelectedDatasets((prev) =>
@@ -56,7 +64,7 @@ export default function Train() {
         <div className="form-group">
           <label className="form-label">Model Type</label>
           <select className="form-select" value={modelType} onChange={(e) => setModelType(e.target.value)}>
-            {MODEL_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+            {modelTypes.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
         </div>
 

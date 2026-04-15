@@ -3,6 +3,7 @@
 from flask import jsonify
 
 from backend.api.v1 import v1_bp
+from backend.models.factory import ModelFactory
 from config.ConfigConst import RUL_CLIP, PHM_A1, PHM_A2, SCATTER_TRAIL_DEPTH
 
 
@@ -13,4 +14,5 @@ def get_config():
         "phmA1": PHM_A1,
         "phmA2": PHM_A2,
         "scatterTrailDepth": SCATTER_TRAIL_DEPTH,
+        "modelTypes": ModelFactory.registered_types(),
     }), 200

@@ -27,16 +27,18 @@ class PyTorchModelWrapper(ModelWrapper):
         model_type: str,
         epochs: int = 50,
         lr: float = 1e-3,
+        batch_size: int = 64,
         **model_kwargs: Any,
     ) -> None:
         super().__init__(
             model_type=model_type,
-            metadata={"epochs": epochs, "lr": lr, "model_kwargs": model_kwargs},
+            metadata={"epochs": epochs, "lr": lr, "batch_size": batch_size, "model_kwargs": model_kwargs},
         )
         self._model_class = model_class
         self._model_kwargs = model_kwargs
         self._epochs = epochs
         self._lr = lr
+        self._batch_size = batch_size
         self._model = None  # lazily built on first train/load
 
     # ------------------------------------------------------------------
@@ -54,16 +56,24 @@ class PyTorchModelWrapper(ModelWrapper):
 
         X_t = torch.tensor(X, dtype=torch.float32)
         y_t = torch.tensor(y, dtype=torch.float32).unsqueeze(1)
+        n = len(X_t)
 
         self._model.train()
         for epoch in range(self._epochs):
-            optimizer.zero_grad()
-            output = self._model(X_t)
-            loss = criterion(output, y_t)
-            loss.backward()
-            optimizer.step()
+            perm = torch.randperm(n)
+            epoch_loss = 0.0
+            steps = 0
+            for i in range(0, n, self._batch_size):
+                idx = perm[i:i + self._batch_size]
+                optimizer.zero_grad()
+                output = self._model(X_t[idx])
+                loss = criterion(output, y_t[idx])
+                loss.backward()
+                optimizer.step()
+                epoch_loss += loss.item()
+                steps += 1
             if (epoch + 1) % 10 == 0:
-                logger.debug("Epoch %d/%d — loss: %.4f", epoch + 1, self._epochs, loss.item())
+                logger.debug("Epoch %d/%d - avg loss: %.4f", epoch + 1, self._epochs, epoch_loss / steps)
 
         y_pred = self.predict(X)
         return self._compute_metrics(y, y_pred)
@@ -95,6 +105,7 @@ class PyTorchModelWrapper(ModelWrapper):
                 "model_type": self.model_type,
                 "epochs": self._epochs,
                 "lr": self._lr,
+                "batch_size": self._batch_size,
             },
             path,
         )
@@ -107,6 +118,7 @@ class PyTorchModelWrapper(ModelWrapper):
         self.model_type = checkpoint["model_type"]
         self._epochs = checkpoint["epochs"]
         self._lr = checkpoint["lr"]
+        self._batch_size = checkpoint.get("batch_size", 64)
         self._model = self._model_class(**self._model_kwargs)
         self._model.load_state_dict(checkpoint["state_dict"])
         self._model.eval()
