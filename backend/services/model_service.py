@@ -46,6 +46,8 @@ def get_model(conn: sqlite3.Connection, model_id: Optional[int] = None) -> Model
     # Unload current model to free memory
     if _loaded is not None:
         logger.info("Unloading model %d from memory.", _loaded[0])
+        if hasattr(_loaded[1], "release"):
+            _loaded[1].release()
         _loaded = None
 
     wrapper = ModelFactory.create(record["model_type"])

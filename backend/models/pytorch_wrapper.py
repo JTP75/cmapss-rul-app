@@ -98,11 +98,25 @@ class PyTorchModelWrapper(ModelWrapper):
 
         y_pred = self.predict(X)
         metrics = self._compute_metrics(y, y_pred)
+
+        # free training tensors and flush GPU cache before returning
+        del X_t, y_t
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
+
         logger.info(
             "[%s] training done — rmse: %.2f, mape: %.4f, smape: %.4f",
             self.model_type, metrics["rmse"], metrics["mape"], metrics["smape"],
         )
         return metrics
+
+    def release(self) -> None:
+        """Move model to CPU and free GPU cache. Called when evicting from the model cache."""
+        import torch
+        if self._model is not None:
+            self._model.cpu()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
     def predict(self, X: np.ndarray) -> np.ndarray:
         import torch
