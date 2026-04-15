@@ -15,7 +15,7 @@ import pandas as pd
 
 from backend.services import model_service, dataset_service
 from backend.database.dao import prediction_dao
-from backend.metrics.scoring import rmse, mape, smape
+from backend.metrics.scoring import rmse, mape, smape, phm_score
 from backend.preprocessing.pipeline import PreprocessingPipeline
 from config.ConfigConst import FEATURE_COLUMNS, RUL_CLIP
 
@@ -126,6 +126,7 @@ def simulate(
             "rmse": round(rmse(y_true_arr, y_pred_arr), 4),
             "mape": round(mape(y_true_arr, y_pred_arr), 4),
             "smape": round(smape(y_true_arr, y_pred_arr), 4),
+            "phm_score": round(phm_score(y_true_arr, y_pred_arr), 4),
         }
 
     return {
