@@ -169,14 +169,14 @@ export default function Predict() {
                 style={{ marginTop: '1.5rem', cursor: 'pointer', userSelect: 'none' }}
                 onClick={() => setPredictionsOpen((v) => !v)}
               >
-                {predictionsOpen ? '▾' : '▸'} Predictions
+                {predictionsOpen ? '▾' : '▸'} RUL Predictions
               </h2>
               {predictionsOpen && (
                 <div className="results-grid">
                   {simResult.predictions.map((p) => (
                     <div key={p.unit_number} className="result-card">
-                      <div className="result-unit">Engine #{p.unit_number}</div>
-                      <div className="result-rul">{p.predicted_rul}</div>
+                      <div className="result-unit">Engine #{p.unit_number} RUL</div>
+                      <div className="result-rul">{Math.round(p.predicted_rul)}</div>
                       {p.true_rul != null && <div className="result-true">True: {p.true_rul}</div>}
                     </div>
                   ))}
