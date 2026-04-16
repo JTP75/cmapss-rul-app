@@ -24,7 +24,7 @@ class NaiveForecaster(ModelWrapper):
     # ModelWrapper interface
     # ------------------------------------------------------------------
 
-    def train(self, X: np.ndarray, y: np.ndarray) -> dict[str, float]:
+    def train(self, X: np.ndarray, y: np.ndarray, progress_callback=None) -> dict[str, float]:
         self._mean_rul = float(np.mean(y))
         y_pred = self.predict(X)
         return self._compute_metrics(y, y_pred)

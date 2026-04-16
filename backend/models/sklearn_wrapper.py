@@ -43,7 +43,7 @@ class SklearnModelWrapper(ModelWrapper):
     # ModelWrapper interface
     # ------------------------------------------------------------------
 
-    def train(self, X: np.ndarray, y: np.ndarray) -> dict[str, float]:
+    def train(self, X: np.ndarray, y: np.ndarray, progress_callback=None) -> dict[str, float]:
         logger.info(
             "[%s] training start — samples: %d, features: %d, params: %s",
             self.model_type, len(X), X.shape[1], self._estimator_kwargs,
