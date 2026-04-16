@@ -588,7 +588,7 @@ export default function Predict() {
               style={{ maxWidth: '100%', minHeight: 180 }}
               value={rawInput}
               onChange={(e) => setRawInput(e.target.value)}
-              placeholder={'[{"unit_number":1,"n_cycles":150,"op_setting_01":0.0,"sensor_01":518.67,...}]'}
+              placeholder={'[{"unit_number":1,"n_cycles":149,"op_setting_01":0.0,"sensor_01":518.67,...},{"unit_number":1,"n_cycles":150,...}]\n// windowed models need window_size consecutive cycles per engine; flat models need 1 row per engine'}
             />
           </div>
 

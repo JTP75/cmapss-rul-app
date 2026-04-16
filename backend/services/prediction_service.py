@@ -38,23 +38,24 @@ def predict(
 
     df = pd.DataFrame(sensor_records)
     df = _load_pipeline(model_record).transform(df)
-    X = _extract_features(df)
+
+    adapter = _load_adapter(model_record)
+    feature_cols = [c for c in FEATURE_COLUMNS if c in df.columns]
+    X = adapter.transform_predict(df, feature_cols)
+    units = adapter.engines_ordered(df)
 
     y_pred = model.predict(X)
 
     results = []
-    for i, record in enumerate(sensor_records):
-        unit = record.get("unit_number", i + 1)
+    for i, unit in enumerate(units):
         pred_val = float(y_pred[i])
         results.append({"unit_number": unit, "predicted_rul": round(pred_val, 2)})
-
-        # Log each prediction
         prediction_dao.log_prediction(
             conn=conn,
             model_id=model_record["id"],
             predicted_rul=pred_val,
-            unit_number=unit if isinstance(unit, int) else None,
-            input_summary={"n_cycles": record.get("n_cycles"), "sensor_mean": float(X[i].mean())},
+            unit_number=unit,
+            input_summary={"sensor_mean": float(X[i].mean())},
         )
 
     return {
@@ -84,14 +85,15 @@ def simulate(
     if df.empty:
         raise ValueError(f"No test data found for dataset {dataset_id}, units {unit_numbers}.")
 
-    # For each engine, use its last cycle (the truncation point)
-    last_cycles = df.groupby("unit_number").last().reset_index()
-    last_cycles = _load_pipeline(model_record).transform(last_cycles)
-    X = _extract_features(last_cycles)
+    # Run pipeline and adapter (adapter handles last-N-cycles per engine internally)
+    df = _load_pipeline(model_record).transform(df)
+    adapter = _load_adapter(model_record)
+    feature_cols = [c for c in FEATURE_COLUMNS if c in df.columns]
+    X = adapter.transform_predict(df, feature_cols)
+    units_in_data = adapter.engines_ordered(df)
     y_pred = model.predict(X)
 
     # Ground truth RUL
-    units_in_data = last_cycles["unit_number"].tolist()
     ground_truth = dataset_service.get_rul_ground_truth(conn, dataset_id, units_in_data)
 
     results = []
@@ -193,11 +195,20 @@ def predict_window(
                 "despite having a higher max cycle. Check data ingestion."
             )
 
-    # take the single feature row at cycle_end per valid engine
-    df_end = df[(df["unit_number"].isin(valid_units)) & (df["n_cycles"] == cycle_end)].copy()
+    # load adapter to know how much history is needed per engine
+    adapter = _load_adapter(model_record)
+    history = adapter.required_history()
 
-    df_end = _load_pipeline(model_record).transform(df_end)
-    X = _extract_features(df_end)
+    # take the last `history` cycles up to cycle_end per valid engine, then run pipeline + adapter
+    df_window = df[
+        (df["unit_number"].isin(valid_units)) &
+        (df["n_cycles"] <= cycle_end) &
+        (df["n_cycles"] > cycle_end - history)
+    ].copy()
+
+    df_window = _load_pipeline(model_record).transform(df_window)
+    feature_cols = [c for c in FEATURE_COLUMNS if c in df_window.columns]
+    X = adapter.transform_predict(df_window, feature_cols)
     y_pred = model.predict(X)
 
     # ground truth computation
@@ -218,7 +229,7 @@ def predict_window(
             else:
                 ground_truth_map[u] = None
 
-    units_in_data = df_end["unit_number"].tolist()
+    units_in_data = adapter.engines_ordered(df_window)
     results = []
     y_true_list = []
     y_pred_list = []
@@ -272,6 +283,16 @@ def _load_pipeline(model_record: dict) -> PreprocessingPipeline:
     artifact_path = model_record.get("artifact_path", "")
     pipeline_path = os.path.join(os.path.dirname(artifact_path), "pipeline.pkl")
     return PreprocessingPipeline.load_state(pipeline_path)
+
+
+def _load_adapter(model_record: dict):
+    """Load the saved InputAdapter, falling back to FlatAdapter for old artifacts."""
+    from backend.preprocessing.input_adapter import InputAdapter, FlatAdapter
+    artifact_path = model_record.get("artifact_path", "")
+    adapter_path = os.path.join(os.path.dirname(artifact_path), "input_adapter.pkl")
+    if os.path.exists(adapter_path):
+        return InputAdapter.load(adapter_path)
+    return FlatAdapter()
 
 
 def _extract_features(df: pd.DataFrame) -> np.ndarray:

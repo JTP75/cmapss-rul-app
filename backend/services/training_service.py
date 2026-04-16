@@ -90,14 +90,18 @@ def _run_training(
         df_processed = pipeline.fit_transform(df)
 
         feature_cols = [c for c in FEATURE_COLUMNS if c in df_processed.columns]
-        X = df_processed[feature_cols].values.astype(np.float64)
-        y = df_processed["rul"].values.astype(np.float64)
-
-        logger.info("Job %d: training %s on %d samples, %d features.", job_id, model_type, len(X), X.shape[1])
 
         # Train the model
         training_metrics.clear(job_id)
         model = ModelFactory.create(model_type, **hyperparams)
+
+        adapter = model.default_input_adapter()
+        adapter.fit(df_processed, feature_cols)
+        X, y = adapter.transform_train(df_processed, feature_cols)
+        logger.info(
+            "Job %d: training %s — adapter: %s, X shape: %s.",
+            job_id, model_type, type(adapter).__name__, X.shape,
+        )
 
         def on_progress(epoch, loss, rmse):
             training_metrics.append(job_id, epoch, loss, rmse)
@@ -120,6 +124,9 @@ def _run_training(
         ])
         pipeline_path = os.path.join(artifact_dir, "pipeline.pkl")
         inference_pipeline.save_state(pipeline_path)
+
+        # Save the input adapter (encodes window_size / flat for inference)
+        adapter.save(os.path.join(artifact_dir, "input_adapter.pkl"))
 
         # Register in DB
         model_id = model_service.register_model(

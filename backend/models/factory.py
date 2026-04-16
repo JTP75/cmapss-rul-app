@@ -21,6 +21,7 @@ from typing import Callable, Any
 
 from backend.models.base import ModelWrapper
 from backend.models.pytorch_wrapper import PyTorchModelWrapper
+from backend.models.stack_lstm import StackLSTMRegressor
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +100,7 @@ def _register_defaults() -> None:
     from backend.models.naive_forecaster import NaiveForecaster
     from backend.models.sklearn_wrapper import SklearnModelWrapper
     from backend.models.simple_lstm import LSTMRegressor, HYPERPARAMS as LSTM_HYPERPARAMS
+    from backend.models.stack_lstm import StackLSTMRegressor, HYPERPARAMS as STACK_LSTM_HYPERPARAMS
     from sklearn.linear_model import LinearRegression
     from sklearn.svm import SVR
     from sklearn.ensemble import RandomForestRegressor
@@ -133,9 +135,25 @@ def _register_defaults() -> None:
         lambda **kw: PyTorchModelWrapper(
             model_class=LSTMRegressor,
             model_type="simple_lstm",
+            window_size=kw.pop("window_size", 30),
             input_size=kw.pop("input_size", 23),
             hidden_size=kw.pop("hidden_size", 64),
             num_layers=kw.pop("num_layers", 2),
+            dropout=kw.pop("dropout", 0.2),
+            epochs=kw.pop("epochs", 50),
+            lr=kw.pop("lr", 1e-3),
+            **kw,
+        )
+    )
+    ModelFactory.register(
+        "stack_lstm",
+        lambda **kw: PyTorchModelWrapper(
+            model_class=StackLSTMRegressor,
+            model_type="stack_lstm",
+            window_size=kw.pop("window_size", 30),
+            input_size=kw.pop("input_size", 23),
+            hidden_size_1=kw.pop("hidden_size_1", 128),
+            hidden_size_2=kw.pop("hidden_size_2", 64),
             dropout=kw.pop("dropout", 0.2),
             epochs=kw.pop("epochs", 50),
             lr=kw.pop("lr", 1e-3),
@@ -154,6 +172,7 @@ def _register_defaults() -> None:
         {"key": "max_depth",    "type": "int", "label": "Max depth",  "default": None, "min": 1, "max": 50, "nullable": True},
     ])
     ModelFactory.register_hyperparams("simple_lstm", LSTM_HYPERPARAMS)
+    ModelFactory.register_hyperparams("stack_lstm", STACK_LSTM_HYPERPARAMS)
 
 
 _register_defaults()

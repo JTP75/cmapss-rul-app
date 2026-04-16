@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 
 HYPERPARAMS = [
+    {"key": "window_size", "type": "int",   "label": "Window size",    "default": 30,   "min": 10,   "max": 100},
     {"key": "hidden_size", "type": "int",   "label": "Hidden size",    "default": 64,   "min": 16,   "max": 512},
     {"key": "num_layers",  "type": "int",   "label": "LSTM layers",    "default": 2,    "min": 1,    "max": 4},
     {"key": "dropout",     "type": "float", "label": "Dropout",        "default": 0.2,  "min": 0.0,  "max": 0.5},
@@ -19,8 +20,6 @@ class LSTMRegressor(nn.Module):
         self.fc = nn.Linear(hidden_size, 1)
 
     def forward(self, x):
-        # x: (batch, seq_len, input_size)  OR  (batch, input_size) — see note below
-        if x.dim() == 2:
-            x = x.unsqueeze(1)  # treat flat features as seq_len=1
+        # x: (batch, seq_len, input_size)
         out, _ = self.lstm(x)
         return self.fc(out[:, -1, :])  # last timestep

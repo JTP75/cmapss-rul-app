@@ -80,6 +80,11 @@ class ModelWrapper(abc.ABC):
     # Helpers available to all subclasses
     # ------------------------------------------------------------------
 
+    def default_input_adapter(self):
+        """Return the InputAdapter this model expects. Override in sequence models."""
+        from backend.preprocessing.input_adapter import FlatAdapter
+        return FlatAdapter()
+
     def _compute_metrics(self, y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
         """Convenience wrapper — calls backend.metrics.scoring functions."""
         from backend.metrics.scoring import rmse, mape, smape

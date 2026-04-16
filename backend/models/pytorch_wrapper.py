@@ -28,18 +28,27 @@ class PyTorchModelWrapper(ModelWrapper):
         epochs: int = 50,
         lr: float = 1e-3,
         batch_size: int = 64,
+        window_size: int = 0,
         **model_kwargs: Any,
     ) -> None:
         super().__init__(
             model_type=model_type,
-            metadata={"epochs": epochs, "lr": lr, "batch_size": batch_size, "model_kwargs": model_kwargs},
+            metadata={"epochs": epochs, "lr": lr, "batch_size": batch_size,
+                      "window_size": window_size, "model_kwargs": model_kwargs},
         )
         self._model_class = model_class
         self._model_kwargs = model_kwargs
         self._epochs = epochs
         self._lr = lr
         self._batch_size = batch_size
+        self._window_size = window_size
         self._model = None  # lazily built on first train/load
+
+    def default_input_adapter(self):
+        from backend.preprocessing.input_adapter import FlatAdapter, SequenceAdapter
+        if self._window_size > 0:
+            return SequenceAdapter(self._window_size)
+        return FlatAdapter()
 
     # ------------------------------------------------------------------
     # ModelWrapper interface
@@ -56,27 +65,30 @@ class PyTorchModelWrapper(ModelWrapper):
         optimizer = optim.Adam(self._model.parameters(), lr=self._lr)
         criterion = nn.MSELoss()
 
-        X_t = torch.tensor(X, dtype=torch.float32).to(device)
-        y_t = torch.tensor(y, dtype=torch.float32).unsqueeze(1).to(device)
+        # keep full dataset on CPU; only mini-batches are moved to device
+        X_t = torch.tensor(X, dtype=torch.float32)
+        y_t = torch.tensor(y, dtype=torch.float32).unsqueeze(1)
         n = len(X_t)
         log_every = max(1, self._epochs // 20)
 
         logger.info(
-            "[%s] training start — samples: %d, features: %d, epochs: %d, batch_size: %d, lr: %g, device: %s",
-            self.model_type, n, X.shape[1], self._epochs, self._batch_size, self._lr,
+            "[%s] training start — samples: %d, shape: %s, epochs: %d, batch_size: %d, lr: %g, device: %s",
+            self.model_type, n, tuple(X_t.shape[1:]), self._epochs, self._batch_size, self._lr,
             torch.cuda.get_device_name(0) if device.type == "cuda" else "cpu",
         )
 
         self._model.train()
         for epoch in range(self._epochs):
-            perm = torch.randperm(n, device=device)
+            perm = torch.randperm(n)
             epoch_loss = 0.0
             steps = 0
             for i in range(0, n, self._batch_size):
                 idx = perm[i:i + self._batch_size]
+                X_batch = X_t[idx].to(device)
+                y_batch = y_t[idx].to(device)
                 optimizer.zero_grad()
-                output = self._model(X_t[idx])
-                loss = criterion(output, y_t[idx])
+                output = self._model(X_batch)
+                loss = criterion(output, y_batch)
                 loss.backward()
                 optimizer.step()
                 epoch_loss += loss.item()
@@ -85,7 +97,11 @@ class PyTorchModelWrapper(ModelWrapper):
             if (epoch + 1) % log_every == 0:
                 self._model.eval()
                 with torch.no_grad():
-                    y_pred_t = self._model(X_t).squeeze(1).cpu().numpy()
+                    chunks = [
+                        self._model(X_t[i:i + self._batch_size].to(device)).squeeze(1).cpu()
+                        for i in range(0, n, self._batch_size)
+                    ]
+                    y_pred_t = torch.cat(chunks).numpy()
                 train_rmse = compute_rmse(y, np.clip(y_pred_t, 0, None))
                 self._model.train()
                 avg_loss = epoch_loss / steps
@@ -123,11 +139,14 @@ class PyTorchModelWrapper(ModelWrapper):
         if self._model is None:
             raise RuntimeError("PyTorchModelWrapper must be trained before predict() is called.")
         device = next(self._model.parameters()).device
+        X_t = torch.tensor(X, dtype=torch.float32)
         self._model.eval()
         with torch.no_grad():
-            X_t = torch.tensor(X, dtype=torch.float32).to(device)
-            output = self._model(X_t).squeeze(1).cpu().numpy()
-        return np.clip(output, 0, None)
+            chunks = [
+                self._model(X_t[i:i + self._batch_size].to(device)).squeeze(1).cpu()
+                for i in range(0, len(X_t), self._batch_size)
+            ]
+        return np.clip(torch.cat(chunks).numpy(), 0, None)
 
     def evaluate(self, X: np.ndarray, y: np.ndarray) -> dict[str, float]:
         y_pred = self.predict(X)
@@ -147,6 +166,7 @@ class PyTorchModelWrapper(ModelWrapper):
                 "epochs": self._epochs,
                 "lr": self._lr,
                 "batch_size": self._batch_size,
+                "window_size": self._window_size,
             },
             path,
         )
@@ -160,6 +180,7 @@ class PyTorchModelWrapper(ModelWrapper):
         self._epochs = checkpoint["epochs"]
         self._lr = checkpoint["lr"]
         self._batch_size = checkpoint.get("batch_size", 64)
+        self._window_size = checkpoint.get("window_size", 0)
         self._model = self._model_class(**self._model_kwargs)
         self._model.load_state_dict(checkpoint["state_dict"])
         self._model.eval()
