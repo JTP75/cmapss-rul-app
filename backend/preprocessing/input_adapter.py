@@ -94,7 +94,10 @@ class FlatAdapter(InputAdapter):
         self, df: pd.DataFrame, feature_cols: list[str]
     ) -> np.ndarray:
         available = [c for c in feature_cols if c in df.columns]
-        return df[available].values.astype(np.float64)
+        # one row per engine (last cycle), matching SequenceAdapter's one-sample-per-engine contract
+        last = df.sort_values("n_cycles").groupby("unit_number", sort=False).last().reset_index()
+        last = last.sort_values("unit_number")
+        return last[available].values.astype(np.float64)
 
     def required_history(self) -> int:
         return 1

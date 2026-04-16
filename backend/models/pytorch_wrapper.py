@@ -61,6 +61,8 @@ class PyTorchModelWrapper(ModelWrapper):
         from backend.metrics.scoring import rmse as compute_rmse
 
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        # infer input_size from data so it matches the actual post-pipeline feature count
+        self._model_kwargs["input_size"] = X.shape[-1]
         self._model = self._model_class(**self._model_kwargs).to(device)
         optimizer = optim.Adam(self._model.parameters(), lr=self._lr)
         criterion = nn.MSELoss()
