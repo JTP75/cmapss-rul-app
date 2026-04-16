@@ -47,7 +47,15 @@ def phm_score(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """
     a1, a2 = PHM_A1, PHM_A2
     d = y_pred - y_true
-    scores = np.where(d < 0, np.exp(-d / a1) - 1, np.exp(d / a2) - 1)
+    # np.where evaluates both branches before masking, so clip exponent args to
+    # avoid overflow (float64 overflows above ~709); the unselected branch values
+    # are discarded, so clamping does not affect the result.
+    _MAX_EXP = 709.0
+    scores = np.where(
+        d < 0,
+        np.exp(np.minimum(-d / a1, _MAX_EXP)) - 1,
+        np.exp(np.minimum( d / a2, _MAX_EXP)) - 1,
+    )
     # the paper defines this as a sum over a fixed test set; we normalize by n
     # so scores remain comparable across datasets with different numbers of engines
     return float(np.sum(scores) / len(scores))

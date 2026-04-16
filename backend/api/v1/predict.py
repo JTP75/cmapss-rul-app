@@ -1,11 +1,24 @@
 """POST /api/v1/predict and POST /api/v1/predict/simulate"""
 
+import math
+
 from flask import request, jsonify
 
 from backend.api.v1 import v1_bp
 from backend.database.connection import get_db
 from backend.validation.validators import validate_predict_input, validate_predict_window_input
 from backend.services import prediction_service
+
+
+def _sanitize(obj):
+    """Recursively replace inf/nan floats with None so jsonify never sees them."""
+    if isinstance(obj, dict):
+        return {k: _sanitize(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize(v) for v in obj]
+    if isinstance(obj, float) and (math.isnan(obj) or math.isinf(obj)):
+        return None
+    return obj
 
 
 @v1_bp.route("/predict", methods=["POST"])
@@ -49,7 +62,7 @@ def predict():
     conn = get_db()
     try:
         result = prediction_service.predict(conn, records, model_id=model_id)
-        return jsonify(result), 200
+        return jsonify(_sanitize(result)), 200
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 404
     except FileNotFoundError as exc:
@@ -101,7 +114,7 @@ def simulate():
     conn = get_db()
     try:
         result = prediction_service.simulate(conn, dataset_id, unit_numbers, model_id=model_id)
-        return jsonify(result), 200
+        return jsonify(_sanitize(result)), 200
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 404
     except FileNotFoundError as exc:
@@ -172,7 +185,7 @@ def predict_window():
             unit_numbers=cleaned.get("unit_numbers"),
             model_id=cleaned.get("model_id"),
         )
-        return jsonify(result), 200
+        return jsonify(_sanitize(result)), 200
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 404
     except FileNotFoundError as exc:

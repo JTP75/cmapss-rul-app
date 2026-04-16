@@ -29,12 +29,15 @@ class PyTorchModelWrapper(ModelWrapper):
         lr: float = 1e-3,
         batch_size: int = 64,
         window_size: int = 0,
+        weight_decay: float = 1e-4,
+        grad_clip: float = 1.0,
         **model_kwargs: Any,
     ) -> None:
         super().__init__(
             model_type=model_type,
             metadata={"epochs": epochs, "lr": lr, "batch_size": batch_size,
-                      "window_size": window_size, "model_kwargs": model_kwargs},
+                      "window_size": window_size, "weight_decay": weight_decay,
+                      "grad_clip": grad_clip, "model_kwargs": model_kwargs},
         )
         self._model_class = model_class
         self._model_kwargs = model_kwargs
@@ -42,6 +45,8 @@ class PyTorchModelWrapper(ModelWrapper):
         self._lr = lr
         self._batch_size = batch_size
         self._window_size = window_size
+        self._weight_decay = weight_decay
+        self._grad_clip = grad_clip
         self._model = None  # lazily built on first train/load
 
     def default_input_adapter(self):
@@ -72,7 +77,7 @@ class PyTorchModelWrapper(ModelWrapper):
         # infer input_size from data so it matches the actual post-pipeline feature count
         self._model_kwargs["input_size"] = X.shape[-1]
         self._model = self._model_class(**self._model_kwargs).to(device)
-        optimizer = optim.Adam(self._model.parameters(), lr=self._lr)
+        optimizer = optim.Adam(self._model.parameters(), lr=self._lr, weight_decay=self._weight_decay)
         criterion = nn.MSELoss()
 
         # keep full dataset on CPU; only mini-batches are moved to device
@@ -109,6 +114,8 @@ class PyTorchModelWrapper(ModelWrapper):
                 output = self._model(X_batch)
                 loss = criterion(output, y_batch)
                 loss.backward()
+                if self._grad_clip > 0:
+                    nn.utils.clip_grad_norm_(self._model.parameters(), self._grad_clip)
                 optimizer.step()
                 epoch_loss += loss.item()
                 steps += 1
@@ -191,7 +198,7 @@ class PyTorchModelWrapper(ModelWrapper):
                 self._model(X_t[i:i + self._batch_size].to(device)).squeeze(1).cpu()
                 for i in range(0, len(X_t), self._batch_size)
             ]
-        return np.clip(torch.cat(chunks).numpy(), 0, None)
+        return np.clip(torch.cat(chunks).numpy(), 0, 500)
 
     def evaluate(self, X: np.ndarray, y: np.ndarray) -> dict[str, float]:
         y_pred = self.predict(X)
@@ -212,6 +219,8 @@ class PyTorchModelWrapper(ModelWrapper):
                 "lr": self._lr,
                 "batch_size": self._batch_size,
                 "window_size": self._window_size,
+                "weight_decay": self._weight_decay,
+                "grad_clip": self._grad_clip,
             },
             path,
         )
@@ -226,6 +235,8 @@ class PyTorchModelWrapper(ModelWrapper):
         self._lr = checkpoint["lr"]
         self._batch_size = checkpoint.get("batch_size", 64)
         self._window_size = checkpoint.get("window_size", 0)
+        self._weight_decay = checkpoint.get("weight_decay", 1e-4)
+        self._grad_clip = checkpoint.get("grad_clip", 1.0)
         self._model = self._model_class(**self._model_kwargs)
         self._model.load_state_dict(checkpoint["state_dict"])
         self._model.eval()

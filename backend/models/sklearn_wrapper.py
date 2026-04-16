@@ -83,7 +83,12 @@ class SklearnModelWrapper(ModelWrapper):
         return metrics
 
     def predict(self, X: np.ndarray) -> np.ndarray:
-        return np.clip(self._estimator.predict(X), 0, None)
+        # suppress overflow warnings from numpy's reduce inside sklearn kernels
+        # when the model is applied to out-of-distribution data; the clip below
+        # catches any absurd values that result.
+        with np.errstate(over='ignore'):
+            raw = self._estimator.predict(X)
+        return np.clip(raw, 0, 500)
 
     def evaluate(self, X: np.ndarray, y: np.ndarray) -> dict[str, float]:
         y_pred = self.predict(X)
