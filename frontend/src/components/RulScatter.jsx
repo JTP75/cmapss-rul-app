@@ -26,7 +26,9 @@ function pointMetrics(pred, trueClipped, a1, a2) {
 
 const makeTooltip = (rulClip, phmA1, phmA2, selectedMetrics) => ({ active, payload }) => {
   if (!active || !payload?.length) return null;
-  const { unit_number, predicted_rul, true_rul } = payload[0].payload;
+  const { unit_number, _raw_predicted_rul, _raw_true_rul } = payload[0].payload;
+  const predicted_rul = _raw_predicted_rul ?? payload[0].payload.predicted_rul;
+  const true_rul = _raw_true_rul ?? payload[0].payload.true_rul;
   const true_rul_clipped = rulClip != null ? Math.min(true_rul, rulClip) : true_rul;
   const isClipped = true_rul !== true_rul_clipped;
   const metrics = pointMetrics(predicted_rul, true_rul_clipped, phmA1 ?? 13, phmA2 ?? 10);
@@ -94,7 +96,16 @@ export default function RulScatter({ predictions, rulClip, phmA1, phmA2, selecte
           );
           const grouped = unitNums.map((u) => ({
             unit: u,
-            data: withGroundTruth.filter((p) => p.unit_number === u),
+            // clamp chart coords to axisMax; raw values preserved under _raw_* for tooltip
+            data: withGroundTruth
+              .filter((p) => p.unit_number === u)
+              .map((p) => ({
+                ...p,
+                _raw_true_rul: p.true_rul,
+                _raw_predicted_rul: p.predicted_rul,
+                true_rul: Math.min(p.true_rul ?? 0, axisMax),
+                predicted_rul: Math.min(p.predicted_rul ?? 0, axisMax),
+              })),
             color: colorByUnit[u],
           }));
           return grouped.map(({ unit, data, color }) => (
