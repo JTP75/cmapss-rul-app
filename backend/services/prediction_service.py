@@ -211,21 +211,19 @@ def predict_window(
     X = adapter.transform_predict(df_window, feature_cols)
     y_pred = model.predict(X)
 
-    # ground truth computation
+    # ground truth computation (unclipped — clipping only applied when computing metrics)
     ground_truth_map: dict[int, Optional[int]] = {}
     if split == "train":
         for u in valid_units:
-            raw_gt = max_cycles[u] - cycle_end
-            ground_truth_map[u] = int(np.clip(raw_gt, 0, RUL_CLIP))
+            ground_truth_map[u] = max(0, max_cycles[u] - cycle_end)
     else:
-        # test: GT = file_rul + (max_test_cycle - cycle_end), clipped
+        # test: GT = file_rul + (max_test_cycle - cycle_end)
         file_gt = dataset_service.get_rul_ground_truth(conn, dataset_id, valid_units)
         for u in valid_units:
             file_rul = file_gt.get(u)
             max_test = max_cycles.get(u)
             if file_rul is not None and max_test is not None:
-                raw_gt = file_rul + (max_test - cycle_end)
-                ground_truth_map[u] = int(np.clip(raw_gt, 0, RUL_CLIP))
+                ground_truth_map[u] = max(0, file_rul + (max_test - cycle_end))
             else:
                 ground_truth_map[u] = None
 
@@ -258,7 +256,7 @@ def predict_window(
 
     metrics = {}
     if y_true_list:
-        y_true_arr = np.array(y_true_list)
+        y_true_arr = np.clip(np.array(y_true_list), 0, RUL_CLIP)
         y_pred_arr = np.array(y_pred_list)
         metrics = {
             "rmse": round(rmse(y_true_arr, y_pred_arr), 4),
