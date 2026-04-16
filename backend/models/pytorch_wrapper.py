@@ -54,7 +54,15 @@ class PyTorchModelWrapper(ModelWrapper):
     # ModelWrapper interface
     # ------------------------------------------------------------------
 
-    def train(self, X: np.ndarray, y: np.ndarray, progress_callback=None) -> dict[str, float]:
+    def train(
+        self,
+        X: np.ndarray,
+        y: np.ndarray,
+        X_val: np.ndarray | None = None,
+        y_val: np.ndarray | None = None,
+        progress_callback=None,
+        fold: int = 0,
+    ) -> dict[str, float]:
         import torch
         import torch.nn as nn
         import torch.optim as optim
@@ -71,11 +79,20 @@ class PyTorchModelWrapper(ModelWrapper):
         X_t = torch.tensor(X, dtype=torch.float32)
         y_t = torch.tensor(y, dtype=torch.float32).unsqueeze(1)
         n = len(X_t)
+        bs = self._batch_size
         log_every = max(1, self._epochs // 20)
 
+        has_val = X_val is not None and y_val is not None
+        X_val_t = torch.tensor(X_val, dtype=torch.float32) if has_val else None
+        y_val_np = y_val if has_val else None
+        n_val = len(X_val_t) if has_val else 0
+
+        fold_label = "final" if n_val == 0 else f"fold {fold + 1}"
         logger.info(
-            "[%s] training start — samples: %d, shape: %s, epochs: %d, batch_size: %d, lr: %g, device: %s",
-            self.model_type, n, tuple(X_t.shape[1:]), self._epochs, self._batch_size, self._lr,
+            "[%s] %s — train samples: %d, val samples: %d, shape: %s, "
+            "epochs: %d, batch_size: %d, lr: %g, device: %s",
+            self.model_type, fold_label, n, n_val, tuple(X_t.shape[1:]),
+            self._epochs, bs, self._lr,
             torch.cuda.get_device_name(0) if device.type == "cuda" else "cpu",
         )
 
@@ -84,8 +101,8 @@ class PyTorchModelWrapper(ModelWrapper):
             perm = torch.randperm(n)
             epoch_loss = 0.0
             steps = 0
-            for i in range(0, n, self._batch_size):
-                idx = perm[i:i + self._batch_size]
+            for i in range(0, n, bs):
+                idx = perm[i:i + bs]
                 X_batch = X_t[idx].to(device)
                 y_batch = y_t[idx].to(device)
                 optimizer.zero_grad()
@@ -100,31 +117,57 @@ class PyTorchModelWrapper(ModelWrapper):
                 self._model.eval()
                 with torch.no_grad():
                     chunks = [
-                        self._model(X_t[i:i + self._batch_size].to(device)).squeeze(1).cpu()
-                        for i in range(0, n, self._batch_size)
+                        self._model(X_t[i:i + bs].to(device)).squeeze(1).cpu()
+                        for i in range(0, n, bs)
                     ]
                     y_pred_t = torch.cat(chunks).numpy()
                 train_rmse = compute_rmse(y, np.clip(y_pred_t, 0, None))
-                self._model.train()
+
                 avg_loss = epoch_loss / steps
+                val_loss_val: float | None = None
+                val_rmse_val: float | None = None
+                if has_val:
+                    with torch.no_grad():
+                        val_chunks = [
+                            self._model(X_val_t[i:i + bs].to(device)).squeeze(1).cpu()
+                            for i in range(0, n_val, bs)
+                        ]
+                        y_val_pred = torch.cat(val_chunks).numpy()
+                    val_loss_val = float(criterion(
+                        torch.tensor(y_val_pred).unsqueeze(1),
+                        torch.tensor(y_val_np, dtype=torch.float32).unsqueeze(1),
+                    ))
+                    val_rmse_val = compute_rmse(y_val_np, np.clip(y_val_pred, 0, None))
+
+                self._model.train()
                 logger.info(
-                    "[%s] epoch %d/%d — loss: %.4f, rmse: %.2f",
-                    self.model_type, epoch + 1, self._epochs, avg_loss, train_rmse,
+                    "[%s] %s  epoch %d/%d — loss: %.4f, rmse: %.2f%s",
+                    self.model_type, fold_label, epoch + 1, self._epochs, avg_loss, train_rmse,
+                    f", val_loss: {val_loss_val:.4f}, val_rmse: {val_rmse_val:.2f}"
+                    if has_val else "",
                 )
                 if progress_callback:
-                    progress_callback(epoch + 1, avg_loss, train_rmse)
+                    progress_callback(fold, epoch + 1, avg_loss, train_rmse,
+                                      val_loss_val, val_rmse_val)
 
         y_pred = self.predict(X)
         metrics = self._compute_metrics(y, y_pred)
 
+        if has_val:
+            val_metrics = self._compute_metrics(y_val_np, self.predict(X_val))
+            metrics["val_rmse"] = val_metrics["rmse"]
+            metrics["val_mape"] = val_metrics["mape"]
+            metrics["val_smape"] = val_metrics["smape"]
+
         # free training tensors and flush GPU cache before returning
-        del X_t, y_t
+        del X_t, y_t, X_val_t
         if device.type == "cuda":
             torch.cuda.empty_cache()
 
         logger.info(
-            "[%s] training done — rmse: %.2f, mape: %.4f, smape: %.4f",
-            self.model_type, metrics["rmse"], metrics["mape"], metrics["smape"],
+            "[%s] %s done — rmse: %.2f, mape: %.4f%s",
+            self.model_type, fold_label, metrics["rmse"], metrics["mape"],
+            f", val_rmse: {metrics['val_rmse']:.2f}" if has_val else "",
         )
         return metrics
 

@@ -43,20 +43,43 @@ class SklearnModelWrapper(ModelWrapper):
     # ModelWrapper interface
     # ------------------------------------------------------------------
 
-    def train(self, X: np.ndarray, y: np.ndarray, progress_callback=None) -> dict[str, float]:
+    def train(
+        self,
+        X: np.ndarray,
+        y: np.ndarray,
+        X_val: np.ndarray | None = None,
+        y_val: np.ndarray | None = None,
+        progress_callback=None,
+        fold: int = 0,
+    ) -> dict[str, float]:
+        has_val = X_val is not None and y_val is not None
+        fold_label = "final" if not has_val else f"fold {fold + 1}"
         logger.info(
-            "[%s] training start — samples: %d, features: %d, params: %s",
-            self.model_type, len(X), X.shape[1], self._estimator_kwargs,
+            "[%s] %s — train samples: %d, val samples: %d, features: %d, params: %s",
+            self.model_type, fold_label, len(X), len(X_val) if has_val else 0,
+            X.shape[1], self._estimator_kwargs,
         )
         t0 = time.monotonic()
         self._estimator.fit(X, y)
         elapsed = time.monotonic() - t0
         y_pred = self.predict(X)
         metrics = self._compute_metrics(y, y_pred)
+
+        val_rmse_val = None
+        if has_val:
+            val_metrics = self._compute_metrics(y_val, self.predict(X_val))
+            val_rmse_val = val_metrics["rmse"]
+            metrics["val_rmse"] = val_metrics["rmse"]
+            metrics["val_mape"] = val_metrics["mape"]
+            metrics["val_smape"] = val_metrics["smape"]
+
         logger.info(
-            "[%s] training done (%.1fs) — rmse: %.2f, mape: %.4f, smape: %.4f",
-            self.model_type, elapsed, metrics["rmse"], metrics["mape"], metrics["smape"],
+            "[%s] %s done (%.1fs) — rmse: %.2f, mape: %.4f%s",
+            self.model_type, fold_label, elapsed, metrics["rmse"], metrics["mape"],
+            f", val_rmse: {val_rmse_val:.2f}" if has_val else "",
         )
+        if progress_callback:
+            progress_callback(fold, 0, None, metrics["rmse"], None, val_rmse_val)
         return metrics
 
     def predict(self, X: np.ndarray) -> np.ndarray:

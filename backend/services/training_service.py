@@ -38,6 +38,7 @@ def start_training_job(
     dataset_ids: list[int],
     unit_numbers: Optional[list[int]],
     hyperparams: Optional[dict],
+    n_folds: int = 5,
 ) -> None:
     """
     Spawn a background thread to run the training job.
@@ -53,11 +54,15 @@ def start_training_job(
             dataset_ids=dataset_ids,
             unit_numbers=unit_numbers,
             hyperparams=hyperparams or {},
+            n_folds=max(2, int(n_folds)),
         ),
         daemon=True,
     )
     thread.start()
-    logger.info("Training job %d started in background thread.", job_id)
+    logger.info("Training job %d started in background thread (n_folds=%d).", job_id, n_folds)
+
+
+_PYTORCH_MODEL_TYPES = {"simple_lstm", "stack_lstm"}
 
 
 def _run_training(
@@ -68,6 +73,7 @@ def _run_training(
     dataset_ids: list[int],
     unit_numbers: Optional[list[int]],
     hyperparams: dict,
+    n_folds: int = 5,
 ) -> None:
     conn = get_db_standalone(db_path)
     try:
@@ -91,29 +97,98 @@ def _run_training(
 
         feature_cols = [c for c in FEATURE_COLUMNS if c in df_processed.columns]
 
-        # Train the model
         training_metrics.clear(job_id)
-        model = ModelFactory.create(model_type, **hyperparams)
 
-        adapter = model.default_input_adapter()
-        adapter.fit(df_processed, feature_cols)
-        X, y = adapter.transform_train(df_processed, feature_cols)
+        _current_phase = ["cv"]  # mutable so the closure can see updates
+
+        def on_progress(fold, epoch, train_loss, train_rmse, val_loss=None, val_rmse=None):
+            training_metrics.append(
+                job_id, fold, epoch, train_loss, train_rmse,
+                val_loss, val_rmse, phase=_current_phase[0],
+            )
+
+        # Engine-level k-fold cross-validation
+        unit_ids = sorted(df_processed["unit_number"].unique())
+        n_engines = len(unit_ids)
+        actual_folds = min(n_folds, n_engines // 2)
+        if actual_folds < n_folds:
+            logger.warning(
+                "Job %d: only %d engines — clamping n_folds from %d to %d.",
+                job_id, n_engines, n_folds, actual_folds,
+            )
+
+        rng = np.random.default_rng(42)
+        shuffled = rng.permutation(unit_ids).tolist()
+        folds = [arr.tolist() for arr in np.array_split(shuffled, actual_folds)]
+
         logger.info(
-            "Job %d: training %s — adapter: %s, X shape: %s.",
-            job_id, model_type, type(adapter).__name__, X.shape,
+            "Job %d: running %d-fold engine-level CV on %d engines.",
+            job_id, actual_folds, n_engines,
         )
 
-        def on_progress(epoch, loss, rmse):
-            training_metrics.append(job_id, epoch, loss, rmse)
+        fold_val_metrics: list[dict] = []
 
-        metrics = model.train(X, y, progress_callback=on_progress)
+        for fold_idx, val_units in enumerate(folds):
+            val_set = set(val_units)
+            train_units = [u for u in unit_ids if u not in val_set]
+
+            df_train = df_processed[df_processed["unit_number"].isin(train_units)]
+            df_val = df_processed[df_processed["unit_number"].isin(val_units)]
+
+            fold_model = ModelFactory.create(model_type, **hyperparams)
+            fold_adapter = fold_model.default_input_adapter()
+            fold_adapter.fit(df_train, feature_cols)
+            X_train, y_train = fold_adapter.transform_train(df_train, feature_cols)
+            X_val, y_val = fold_adapter.transform_train(df_val, feature_cols)
+
+            logger.info(
+                "Job %d: fold %d/%d — train engines: %d (%d windows), "
+                "val engines: %d (%d windows).",
+                job_id, fold_idx + 1, actual_folds,
+                len(train_units), len(X_train),
+                len(val_units), len(X_val),
+            )
+
+            fold_metrics = fold_model.train(
+                X_train, y_train,
+                X_val=X_val, y_val=y_val,
+                progress_callback=on_progress,
+                fold=fold_idx,
+            )
+            fold_val_metrics.append(fold_metrics)
+
+        # Average CV val metrics
+        val_keys = [k for k in fold_val_metrics[0] if k.startswith("val_")]
+        cv_metrics = {
+            f"cv_{k}": round(float(np.mean([m.get(k, float("nan")) for m in fold_val_metrics])), 4)
+            for k in val_keys
+        }
+        logger.info("Job %d: CV complete — %s", job_id, cv_metrics)
+
+        # Final retrain on all data
+        _current_phase[0] = "final"
+        logger.info("Job %d: retraining final model on all %d engines.", job_id, n_engines)
+        model = ModelFactory.create(model_type, **hyperparams)
+        adapter = model.default_input_adapter()
+        adapter.fit(df_processed, feature_cols)
+        X_all, y_all = adapter.transform_train(df_processed, feature_cols)
+        logger.info(
+            "Job %d: final retrain — adapter: %s, X shape: %s.",
+            job_id, type(adapter).__name__, X_all.shape,
+        )
+        train_metrics = model.train(
+            X_all, y_all,
+            progress_callback=on_progress,
+            fold=actual_folds,
+        )
+        metrics = {**train_metrics, **cv_metrics}
 
         logger.info("Job %d: training complete. Metrics: %s", job_id, metrics)
 
         # Save model artifact
         artifact_dir = os.path.join(MODEL_ARTIFACT_DIR, model_name)
         os.makedirs(artifact_dir, exist_ok=True)
-        ext = "json" if model_type == "naive" else "pt" if "pytorch" in model_type else "pkl"
+        ext = "json" if model_type == "naive" else "pt" if model_type in _PYTORCH_MODEL_TYPES else "pkl"
         artifact_path = os.path.join(artifact_dir, f"model.{ext}")
         model.save(artifact_path)
 

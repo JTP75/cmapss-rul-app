@@ -31,13 +31,29 @@ class ModelWrapper(abc.ABC):
     # ------------------------------------------------------------------
 
     @abc.abstractmethod
-    def train(self, X: np.ndarray, y: np.ndarray) -> dict[str, float]:
+    def train(
+        self,
+        X: np.ndarray,
+        y: np.ndarray,
+        X_val: np.ndarray | None = None,
+        y_val: np.ndarray | None = None,
+        progress_callback=None,
+        fold: int = 0,
+    ) -> dict[str, float]:
         """
         Fit the model on training data.
 
         Args:
-            X: Feature matrix, shape (n_samples, n_features).
-            y: Target RUL values, shape (n_samples,).
+            X:                 Feature matrix, shape (n_samples, ...).
+            y:                 Target RUL values, shape (n_samples,).
+            X_val:             Optional validation features (same shape as X).
+            y_val:             Optional validation targets.
+            progress_callback: Called as (fold, epoch, train_loss, train_rmse,
+                               val_loss, val_rmse) at each reporting checkpoint.
+                               val_loss/val_rmse are None when X_val is not given
+                               or on the final-retrain pass.
+            fold:              Fold index — 0..n_folds-1 for cv folds,
+                               n_folds for the final all-data retrain.
 
         Returns:
             Metrics dict e.g. {"rmse": 21.9, "mape": 0.34, "smape": 0.28}.

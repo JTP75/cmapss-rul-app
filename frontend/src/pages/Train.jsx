@@ -78,6 +78,7 @@ export default function Train() {
   const [hyperparams, setHyperparams] = useState({});
   const [modelName, setModelName] = useState('');
   const [selectedDatasets, setSelectedDatasets] = useState([1, 2, 3, 4]);
+  const [nFolds, setNFolds] = useState(5);
   const [jobId, setJobId] = useState(null);
   const [jobActive, setJobActive] = useState(false);
   const [error, setError] = useState('');
@@ -132,6 +133,7 @@ export default function Train() {
         model_name: modelName.trim(),
         dataset_ids: selectedDatasets,
         hyperparams: coerceParams(schema, hyperparams),
+        n_folds: Math.max(2, parseInt(nFolds, 10) || 5),
       });
       setJobId(res.data.job_id);
       setJobActive(true);
@@ -189,6 +191,22 @@ export default function Train() {
           </div>
         </div>
 
+        <div className="form-group">
+          <label className="form-label">
+            CV Folds
+            <span style={{ color: '#4a5568', fontWeight: 400, marginLeft: '0.4rem' }}>(2 – 10)</span>
+          </label>
+          <input
+            className="form-input"
+            type="number"
+            min={2}
+            max={10}
+            step={1}
+            value={nFolds}
+            onChange={(e) => setNFolds(Math.max(2, Math.min(10, parseInt(e.target.value, 10) || 5)))}
+          />
+        </div>
+
         {currentSchema.length > 0 && (
           <div style={{ borderTop: '1px solid #1e3a5f', paddingTop: '1rem', marginTop: '0.5rem' }}>
             <p className="form-label" style={{ marginBottom: '0.75rem' }}>Hyperparameters</p>
@@ -229,7 +247,7 @@ export default function Train() {
             )}
           </div>
           <div style={{ flex: 1, minWidth: 320 }}>
-            <TrainingChart jobId={jobId} active={jobActive} />
+            <TrainingChart jobId={jobId} active={jobActive} nFolds={nFolds} />
           </div>
         </div>
       )}

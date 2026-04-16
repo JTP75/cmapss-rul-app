@@ -61,6 +61,7 @@ def train():
     dataset_ids = cleaned.get("dataset_ids") or [1, 2, 3, 4]
     unit_numbers = cleaned.get("unit_numbers")
     hyperparams = cleaned.get("hyperparams") or {}
+    n_folds = max(2, int(data.get("n_folds", 5)))
 
     conn = get_db()
     job_id = job_dao.create_job(
@@ -71,6 +72,7 @@ def train():
             "model_name": model_name,
             "dataset_ids": dataset_ids,
             "unit_numbers": unit_numbers,
+            "n_folds": n_folds,
         },
     )
 
@@ -83,6 +85,7 @@ def train():
         dataset_ids=dataset_ids,
         unit_numbers=unit_numbers,
         hyperparams=hyperparams,
+        n_folds=n_folds,
     )
 
     return jsonify({"job_id": job_id, "status": "PENDING", "message": "Training job created."}), 202

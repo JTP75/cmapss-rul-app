@@ -24,10 +24,26 @@ class NaiveForecaster(ModelWrapper):
     # ModelWrapper interface
     # ------------------------------------------------------------------
 
-    def train(self, X: np.ndarray, y: np.ndarray, progress_callback=None) -> dict[str, float]:
+    def train(
+        self,
+        X: np.ndarray,
+        y: np.ndarray,
+        X_val: np.ndarray | None = None,
+        y_val: np.ndarray | None = None,
+        progress_callback=None,
+        fold: int = 0,
+    ) -> dict[str, float]:
         self._mean_rul = float(np.mean(y))
         y_pred = self.predict(X)
-        return self._compute_metrics(y, y_pred)
+        metrics = self._compute_metrics(y, y_pred)
+        if X_val is not None and y_val is not None:
+            val_metrics = self._compute_metrics(y_val, self.predict(X_val))
+            metrics["val_rmse"] = val_metrics["rmse"]
+            metrics["val_mape"] = val_metrics["mape"]
+            metrics["val_smape"] = val_metrics["smape"]
+            if progress_callback:
+                progress_callback(fold, 0, None, metrics["rmse"], None, val_metrics["rmse"])
+        return metrics
 
     def predict(self, X: np.ndarray) -> np.ndarray:
         if self._mean_rul is None:
