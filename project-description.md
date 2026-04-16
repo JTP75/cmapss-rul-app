@@ -44,3 +44,62 @@ From the technical point of view, we will setup a web app to serve ML models lea
 - The project needs to have a "real-time" component
 - This just means the user can enter custom windows of testing data
     - The system can automatically calculate the ground truth RUL
+
+## NOTES
+
+### Faults
+
+THe two fault types, all else being equal, are easily distinguishable:
+
+- HPC degredation (high-pressure compressor fault)
+    - steady-aging fault (happens naturally over time, predictable)
+    - well known failure mode
+    - most common for turbofan jet engines
+- Fan degredation
+    - event-driven fault (e.g. foreign object damage)
+    - more chaotic sensor signals
+    - less common in engine units
+
+### Operating Modes
+
+CMAPSS uses two operation sets:
+
+- ONE operating condition
+    - all data is from the same environment
+    - same speed, same altitute, etc.
+- SIX operating conditions
+    - data is recorded (simulated) in different environments
+    - different speeds, different altitudes, combinations of these, etc.
+
+### Data Sets
+
+- FD001
+    - one condition, HPC fault
+    - easiest set; data is stable, conditions are known
+- FD002
+    - six conditions, HPC fault
+    - challenge: **Operating Condition Invariance**
+- FD003
+    - one condition, HPC + fan faults
+    - challenge: **Fault-type Transfer Learning**
+- FD004
+    - six conditions, HPC + fan faults
+    - challenge (both): **Multi-domain Shifts**
+
+### The Challenge
+
+The CMAPSS is notoriously difficult and has many challenging problems. Most of these problems revolve around one core problem: **Domain Shift**.
+
+Set 1 (FD001) contains single condition, HPC fault data. This is the data we have the most of. The challenge is:
+
+*How can we train a model on set 1 that generalizes to the other 3?*
+
+This is a challenging problem that is far from fully solved. Researchers have had success with:
+
+- Transfer learning
+    - e.g. train a foundation model on set, then fine tune to each of sets 2, 3, and 4
+- Unsupervised domain adaptation
+    - e.g. adversarial neural nets
+
+### Sources
+
