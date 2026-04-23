@@ -35,6 +35,25 @@ class WindowFeatureBuilder(PreprocessingStep):
         return self
 
     def transform(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Generates a new pandas dataframe containing time-windowed data as features.
+        
+        #### iterate over units with pandas `df.groupby()` so windows dont cross engine unit boundaries
+        
+        1. sort each engine unit in ascending order
+        2. extract feature columns (op settings and sensors)
+        3. pad the engines features to be at least `window_size` samples
+        4. slice the window size from the most recent data (bottom)
+        5. flatten window to row vector
+        6. carry metadata over to the new data frame
+
+        Args:
+            df (pd.DataFrame): input data set
+
+        Returns:
+            pd.DataFrame: windowed data
+        """
+        
+        # unfit guard
         if not self._feature_cols:
             raise RuntimeError("WindowFeatureBuilder must be fitted before transform().")
 
